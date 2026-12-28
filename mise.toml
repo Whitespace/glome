@@ -1,0 +1,12 @@
+[tools]
+node = "26"
+
+[tasks.mapper]
+description = "Run the Glome Mapper at http://localhost:4680"
+dir = "mapper"
+run = ["npm install --no-fund --no-audit --silent", "exec node server.mjs"]
+
+[tasks."mapper:test"]
+description = "Test the Glome Mapper"
+dir = "mapper"
+run = "node --test"

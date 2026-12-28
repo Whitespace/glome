@@ -43,3 +43,25 @@ Building a big cool project? I'm probably interested in hearing about it! Want t
 ---
 
 HERON ARTS MAKES NO WARRANTY, EXPRESS, IMPLIED, STATUTORY, OR OTHERWISE, AND SPECIFICALLY DISCLAIMS ANY WARRANTY OF MERCHANTABILITY, NON-INFRINGEMENT, OR FITNESS FOR A PARTICULAR PURPOSE, WITH RESPECT TO THE SOFTWARE.
+
+## Glome Mapper
+
+A 3D tool for matching the pixel map to how the panels are really installed. Quit LX Studio and Advatek Assistant first, then:
+
+```bash
+mise run mapper
+```
+
+Open http://localhost:4680 and click **Send to Glome**.
+
+1. **Find panels.** Outputs light up one at a time. Click the panel on the model that matches the one lit on the dome.
+2. **Set the orientation.** With the **Edges** pattern, every edge has its own color and each LED takes the color of its nearest edge. Rotate and flip each panel until its colors carry on into the panels around it. Scroll out to step back from standing inside to seeing the whole interior.
+3. **Trace a wire (optional).** The **Wiring** pattern lights only the start of each wire: white where the cable comes in, then green fading out along the wire.
+4. **Save.** This writes `LXStudio/data/glome-config.json`: the PixLite's address, how each panel is installed, and the position of every pixel.
+5. Click **Stop sending** and start LX Studio. It loads the configuration at startup, so restart it after saving changes.
+
+The mapper only reads the PixLite's config. Settings that need changing in Advatek Assistant appear under **PixLite**, such as "Output 7: Num Pixels 390 → 468".
+
+Camera: scroll to step back or move in, drag to look around, right-drag or W A S D to walk. Keys for the selected panel: ← → rotate, F flips, Space turns it on or off.
+
+Other patterns: **Outputs** gives each output one color, **Sweep** moves a band across the dome, **Chase** runs a dot along each wire, and **Solid** lights every LED (the most power).

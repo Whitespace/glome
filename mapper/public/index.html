@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glome Mapper</title>
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">
+{ "imports": { "three": "/three/build/three.module.js" } }
+</script>
+</head>
+<body>
+<main id="view">
+  <div id="views" class="row">
+    <button data-view="interior">Whole interior</button>
+    <button data-view="stand">Stand inside</button>
+    <button data-view="above">From above</button>
+  </div>
+</main>
+
+<aside>
+  <p id="error" role="alert" hidden></p>
+  <div id="controls">
+
+  <section>
+    <button id="live" class="wide" aria-pressed="false"></button>
+    <p id="connection" class="warn"></p>
+    <label class="field">Brightness <output id="brightness-value"></output>
+      <input id="brightness" type="range" min="1" max="100">
+    </label>
+  </section>
+
+  <section>
+    <h2>Find panels</h2>
+    <button id="identify-start">Start</button>
+    <div id="identify-on" class="row" hidden>
+      <strong id="identify-now"></strong>
+      <button id="identify-prev">Previous</button>
+      <button id="identify-next">Next</button>
+      <button id="identify-stop">Done</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Test pattern</h2>
+    <div id="patterns" class="grid"></div>
+  </section>
+
+  <section>
+    <h2 id="panel-title">Panel</h2>
+    <div class="row">
+      <button id="turn-ccw" aria-label="Rotate counter-clockwise">↺</button>
+      <button id="turn-cw" aria-label="Rotate clockwise">↻</button>
+      <button id="flip" aria-pressed="false">Flip</button>
+      <button id="on" aria-pressed="false">On</button>
+    </div>
+    <label class="field">Output <select id="output"></select></label>
+  </section>
+
+  <section>
+    <h2>Configuration</h2>
+    <table>
+      <thead><tr><th>Panel</th><th>Output</th><th>Rotation</th><th>Flip</th><th>On</th></tr></thead>
+      <tbody id="table"></tbody>
+    </table>
+    <div class="row">
+      <button id="all-on">All on</button>
+      <button id="all-off">All off</button>
+    </div>
+    <div class="row">
+      <button id="save">Save</button>
+      <button id="revert">Revert</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>PixLite</h2>
+    <div id="pixlite"></div>
+    <label class="field">Address <input id="host" inputmode="decimal" autocomplete="off"></label>
+  </section>
+  </div>
+</aside>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

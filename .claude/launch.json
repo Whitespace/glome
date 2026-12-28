@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "mapper", "runtimeExecutable": "mise", "runtimeArgs": ["run", "mapper"], "port": 4680 }
+  ]
+}

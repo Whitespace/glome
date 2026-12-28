@@ -3,7 +3,8 @@
  */
 
 // Global constants
-final static String PIXEL_FILE = "./data/pixels.json";
+// Written by the Glome Mapper: the PixLite address and where every pixel is
+final static String CONFIG_FILE = "./data/glome-config.json";
 final static boolean DOES_TOM_LOVE_CATS = true;
 
 // Static reference to applet
@@ -17,6 +18,7 @@ void setup() {
   // Processing setup, constructs the window and the LX instance
   size(1000, 800, P3D);
   applet = this;
+  pixelDensity(1);
   glome = buildGlome();
 
   lx = new heronarts.lx.studio.LXStudio(this, glome, MULTITHREADED);
@@ -25,7 +27,6 @@ void setup() {
 
 // https://github.com/heronarts/LXStudio/wiki/Mapping-Outputs
 void initialize(final heronarts.lx.studio.LXStudio lx, heronarts.lx.studio.LXStudio.UI ui) {
-  final String ARTNET_IP = "192.168.13.50";
   try {
     // Construct a new DatagramOutput object
     LXDatagramOutput output = new LXDatagramOutput(lx);
@@ -37,11 +38,10 @@ void initialize(final heronarts.lx.studio.LXStudio lx, heronarts.lx.studio.LXStu
     // so split each panel into groups of 170 or fewer pixels, and send their colors on a single universe
     // we do this by computing which pixels to send on each universe and creating a Datagram object, which will pull the colors for us
     //
-    // we can just precompute everything and inline it
+    // every panel gets three universes; the panel sizes come from the configuration, so hexagons and pentagons can be in any order
     int currentPixelIndex = 0;
-    final int[] counts = {170,170,128,170,170,128,170,170,128,170,170,128,170,170,128,170,170,128,170,170,50,170,170,50,170,170,50,170,170,50};
-    for (int universeIndex = 0; universeIndex < counts.length; ++universeIndex) {
-      int count = counts[universeIndex];
+    for (int universeIndex = 0; universeIndex < Glome.panelSizes.size() * 3; ++universeIndex) {
+      int count = min(170, Glome.panelSizes.get(universeIndex / 3) - 170 * (universeIndex % 3));
 
       // generate an array of length count with the pixel indices to send on this universe
       int[] pixelIndices = new int[count];
@@ -49,7 +49,7 @@ void initialize(final heronarts.lx.studio.LXStudio lx, heronarts.lx.studio.LXStu
         pixelIndices[i] = i + currentPixelIndex;
       }
       ArtNetDatagram strip = new ArtNetDatagram(pixelIndices, universeIndex);
-      strip.setAddress(ARTNET_IP);
+      strip.setAddress(Glome.host);
       output.addDatagram(strip);
 
       applet.println("[ArtNet] sending pixels " + currentPixelIndex + " through " + (currentPixelIndex + count) + " on universe " + universeIndex);

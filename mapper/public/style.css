@@ -1,0 +1,67 @@
+:root {
+  color-scheme: dark;
+  --bg: #0d0f12;
+  --panel: #16191e;
+  --line: #2a2f37;
+  --control: #232830;
+  --text: #e8eaed;
+  --muted: #9aa3ae;
+  --accent: #5fc98b;
+  --warn: #f0b45a;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 system-ui, sans-serif;
+}
+#view { position: relative; overflow: hidden; }
+#view canvas { display: block; position: absolute; inset: 0; }
+#views { position: absolute; top: 12px; left: 12px; z-index: 1; }
+aside { overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); }
+section { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+p:empty { display: none; }
+p { margin: 8px 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+#identify-on { align-items: center; }
+#identify-now { margin-right: auto; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; }
+.row + .row { margin-top: 10px; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.wide { width: 100%; padding: 10px; font-weight: 600; }
+p.warn { color: var(--warn); }
+button, select, input:not([type=range]) {
+  font: inherit;
+  color: var(--text);
+  background: var(--control);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: 0.45; cursor: default; }
+button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #08130c; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.field { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: 10px 0; }
+.field input[type=range] { width: 100%; accent-color: var(--accent); }
+.field input:not([type=range]) { width: 150px; }
+table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; }
+th, td { padding: 4px 6px; border-bottom: 1px solid var(--line); }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--control); }
+tbody tr[aria-selected=true] { background: #274233; }
+#error { margin: 0; padding: 10px 16px; background: #4a2320; color: #ffd9d4; }
+/* Keep the dome in a wide view: when the window isn't wide enough for a sidebar, controls go underneath. */
+@media (max-width: 1300px) {
+  body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 60vh 40vh; }
+  aside { border-left: 0; border-top: 1px solid var(--line); }
+  #controls { columns: 300px; column-gap: 0; }
+  section { break-inside: avoid; }
+}
