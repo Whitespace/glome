@@ -65,3 +65,8 @@ The mapper only reads the PixLite's config. Settings that need changing in Advat
 Camera: scroll to step back or move in, drag to look around, right-drag or W A S D to walk. Keys for the selected panel: ← → rotate, F flips, Space turns it on or off.
 
 Other patterns: **Outputs** gives each output one color, **Sweep** moves a band across the dome, **Chase** runs a dot along each wire, and **Solid** lights every LED (the most power).
+
+
+## TouchDesigner
+
+`touchdesigner/glome/glome.toe` includes [TDMCP](https://github.com/TouchDesigner/TDMCP) by Derivative Inc., under the [TDMCP License](https://github.com/TouchDesigner/TDMCP/blob/2025.30000/LICENSE.md).
