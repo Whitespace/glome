@@ -1,7 +1,8 @@
-"""A life, told by creatures made of light that live on the dome.
+"""A life, told by Langlomiers: creatures made of light that live on the dome.
 
 Script CHOP callbacks. `film(t)` gives everything on the dome at a moment, and creatures.glsl draws it. Each scene is a
-function of its own time in seconds, so any moment can be looked at without playing what came before.
+function of its own time in seconds, so any moment can be looked at without playing what came before. A scene should start
+with everyone where the one before left them, because there's no cut in between.
 
 How they work. Nothing explains this to the viewer, but it never changes, so it can be learned by watching:
 
@@ -234,8 +235,6 @@ class Stage:
         self.rings = []
         self.drops = []
         self.cling = 1.0  # how much bodies that come close flow together, in degrees
-        self.fade = 1.0
-        self.turn = 0.0   # which way the scene lies on the dome
 
     def ring(self, age, place, color, strength=1.0, reach=150.0):
         far = SPEED * age
@@ -244,18 +243,9 @@ class Stage:
             self.rings.append((place, far, [c * strength * left for c in color], 3.0 + far * 0.03))
 
     def drop(self, place, radius, color):
-        if radius > 0.05:
+        if radius > 0.05 and math.hypot(*place) < 120.0:  # gone for good, not back around the other side
             self.drops.append((place, radius, color))
 
-    def rows(self, view):
-        none = [0.0] * 4
-        beings = [r for b in self.beings[:BEINGS] for r in b.rows(view)]
-        rings = [r for at, far, color, wide in self.rings[-RINGS:] for r in ([*view.place(*at), far * view.size], [*color, wide * view.size])]
-        drops = [r for at, radius, color in self.drops[:DROPS] for r in ([*view.place(*at), radius * view.size], [*color, 0.0])]
-        rows = beings + [none] * (7 * BEINGS - len(beings))
-        rows += rings + [none] * (2 * RINGS - len(rings))
-        rows += drops + [none] * (2 * DROPS - len(drops))
-        return rows + [[self.cling * view.size, self.fade, 0.0, 0.0]]
 
 
 def weep(t, s, place, start, end):
@@ -310,7 +300,7 @@ def born(t, s):
 def alone(t, s):
     """He goes to both ends of the world and calls. Nobody calls back."""
     path = moves(LEFT, (0.9, 1.5, BACK_LEFT), (1.9, 2.5, SIDE_LEFT), (7.4, 8.0, LEFT), (8.3, 8.8, RIGHT), (9.1, 9.7, FRONT_RIGHT),
-                 (14.0, 14.7, RIGHT), (15.1, 15.8, LEFT))
+                 (14.0, 14.9, RIGHT))
     him = Being(t, HIM, path, keys(t, (0.0, 0.64), (7.4, 0.64), (9.6, 0.95)))
     sad = ease(t, 12.2, 14.0)
     him.pulse(mix(joy(HIM), SORROW, sad), 0.7 + 0.2 * sad, (0.0, 1.0), (4.5, 0.8), (11.5, 0.6), (13.5, -0.5))
@@ -322,7 +312,7 @@ def alone(t, s):
     him.light = 1.0 - 0.3 * sad - 0.25 * ease(t, 15.6, 17.4)
     # And then, from somewhere past the edge of the world:
     for at in (18.0, 18.6):
-        s.ring(t - at, (LEFT[0], -88.0), HER)
+        s.ring(t - at, (RIGHT[0], -88.0), HER)
         him.beat(at + 88.0 / SPEED, much=0.25)
     heard = 18.0 + 88.0 / SPEED
     him.wake(heard)
@@ -541,8 +531,8 @@ def reunion(t, s):
 def birth(t, s):
     """Some of him and some of her."""
     out = 11.2  # when it comes loose
-    rates = (0.0, 1.4), (6.0, 1.0), (9.0, 0.0)
-    whole = total(20.0, *rates)
+    rates = (0.0, 0.0), (1.0, 1.11), (6.0, 0.74), (9.0, 0.0)
+    whole = total(20.0, *rates) - 2.0 * math.pi
     angle = pair_turn(t, *rates) - whole
     def side(late):
         return lambda t: plus(LEFT, polar(pair_turn(t, *rates) - whole + late, keys(t, (0.0, NEXT_TO), (4.5, 4.2), (11.4, 4.2), (12.4, NEXT_TO))))
@@ -560,7 +550,7 @@ def birth(t, s):
         q.look = polar(angle + math.pi * i + math.pi / 2.0, 1.0) if t < 5.0 else (1.0, 0.0)
     # It gets a panel of its own.
     hops = moves(LEFT, (8.8, out, RIGHT), (18.0, 18.4, BACK), (18.7, 19.1, BACK_RIGHT), (19.4, 19.8, RIGHT), (20.1, 20.5, FRONT), (20.8, 21.3, RIGHT))
-    kid = Being(t, CHILD, hops, 0.6 * ease(t, 7.6, 10.0))
+    kid = Being(t, CHILD, hops, 0.5 * ease(t, 7.6, 10.0))
     kid.tail = mix(plus(LEFT, (8.0, 0.0)), hops(t - 0.2), ease(t, out, out + 0.25)) if t < out + 0.25 else None
     kid.pinch = 0.7 * ease(t, 9.4, out) * (1.0 - ease(t, out, out + 0.25))
     kid.wobble = 0.16 - 0.1 * ease(t, 12.0, 14.0)
@@ -580,7 +570,7 @@ def birth(t, s):
 def years(t, s):
     """Around and around the world, and every time a little slower. Then one of them is grown."""
     # From panel to panel, all three at once, and every step takes longer than the one before.
-    steps, at = [], 0.5
+    steps, at = [], 1.0
     for n in range(15):
         lasts = 0.42 + 0.045 * n
         steps.append((at, at + 0.62 * lasts))
@@ -591,11 +581,11 @@ def years(t, s):
             gone = sum(ease(t, a, b) for a, b in steps) + ahead
             n = int(gone)
             here = mix(AROUND[n % 8], AROUND[(n + 1) % 8], gone - n)
-            return mix(here, home, ease(t, start, start + 1.0))
+            return mix(mix(home, here, ease(t, 0.2, 0.8)), home, ease(t, start, start + 1.0))
         return path
-    him, her = Being(t, HIM, walk(2, plus(LEFT, ONE), at + 0.2)), Being(t, HER, walk(1, plus(LEFT, OTHER), at + 0.4))
-    kid = Being(t, CHILD, moves(LEFT), keys(t, (0.0, 0.4), (at, 0.64), (at + 1.6, 0.92)))
-    go = walk(0, RIGHT, at + 0.6)
+    him, her = Being(t, HIM, walk(3, plus(LEFT, ONE), at + 0.2)), Being(t, HER, walk(2, plus(LEFT, OTHER), at + 0.4))
+    kid = Being(t, CHILD, moves(LEFT), keys(t, (0.0, 0.5), (at, 0.64), (at + 1.6, 0.92)))
+    go = walk(1, RIGHT, at + 0.6)
     kid.path = lambda t: mix(go(t), (50.0, -AWAY), ease(t, 17.0, 18.4))
     for i, q in enumerate((him, her)):
         q.size = SHARED - 0.02 * old
@@ -650,9 +640,9 @@ def goodbye(t, s):
 
 def grief(t, s):
     """He holds the place where she was."""
-    him = Being(t, HIM, moves(plus(LEFT, ONE), (2.0, 4.6, LEFT)), 0.7)
+    him = Being(t, HIM, moves(plus(LEFT, ONE), (2.0, 4.6, LEFT)), 0.65)
     holding = ease(t, 3.4, 5.6) - ease(t, 13.4, 15.0)
-    him.size = 0.7 + 0.7 * holding
+    him.size = 0.65 + 0.05 * ease(t, 3.4, 5.6) + 0.7 * holding
     him.hole = 9.8 * holding
     him.wobble = 0.06 - 0.04 * holding
     warm = ease(t, 13.0, 15.0)
@@ -733,7 +723,7 @@ SCENES = [
     ('Together', 18.5, 180, together),
     ('Fight', 16.5, 180, fight),
     ('Lost', 15.5, 180, lost),
-    ('Friend', 20.5, 0, friend),
+    ('Friend', 20.5, 180, friend),
     ('Reunion', 20.0, 0, reunion),
     ('Birth', 22.0, 0, birth),
     ('Years', 19.5, 0, years),
@@ -743,22 +733,94 @@ SCENES = [
 ]
 LENGTH = sum(seconds for _, seconds, _, _ in SCENES)
 
+# Scenes run on into each other. Anything that isn't quite the same on both sides flows from one to the other.
+FLOW = 1.0
+# These start somewhere else, so the two scenes are both there for a moment while one replaces the other.
+CROSSFADES = {'Reunion': 2.0}
+LEFTOVERS = 4.0  # calls and drops from the scene before get this long to finish
 
-def film(t, only=None):
+
+class Picture:
+    """What the shader gets: a scene, placed on the dome."""
+    def __init__(self, scene, t, size):
+        name, seconds, turn, play = SCENES[scene]
+        stage, view = play(t, Stage()), View(size, turn)
+        self.beings = {b.color: b.rows(view) for b in stage.beings}
+        self.rings = [[[*view.place(*at), far * size], [*color, wide * size]] for at, far, color, wide in stage.rings]
+        self.drops = [[[*view.place(*at), radius * size], [*color, 0.0]] for at, radius, color in stage.drops]
+        self.cling = stage.cling * size
+        self.fade = 1.0
+
+    def dim(self, x):
+        """For cross-fades. Everything gets darker, but keeps its place."""
+        for rows in self.beings.values():
+            rows[2][:3] = [c * x for c in rows[2][:3]]
+            rows[3][:3] = [c * x for c in rows[3][:3]]
+            rows[6][1] *= x
+        for thing in self.rings + self.drops:
+            thing[1][:3] = [c * x for c in thing[1][:3]]
+
+    def flow_from(self, before, ended, started, x):
+        """Everybody goes from how they were to how they are. `ended` and `started` are both sides of the join itself."""
+        for who, rows in before.beings.items():
+            if who not in self.beings:
+                if x < 1.0:
+                    rows[2][:3] = [c * (1.0 - x) for c in rows[2][:3]]
+                    rows[3][:3] = [c * (1.0 - x) for c in rows[3][:3]]
+                    rows[6][1] *= 1.0 - x
+                    self.beings[who] = rows
+                continue
+            now = self.beings[who]
+            # Waves keep going from where they were, without a jump.
+            jump = (ended.beings[who][4][0] - started.beings[who][4][0] + 0.5) % 1.0 - 0.5
+            phase = (now[4][0] + jump * (1.0 - x)) % 1.0
+            for i, row in enumerate(rows):
+                now[i] = [a + (b - a) * x for a, b in zip(row, now[i])]
+                if i in (0, 1, 5):  # these start with a direction
+                    long = math.sqrt(sum(c * c for c in now[i][:3]))
+                    now[i][:3] = [c / long for c in now[i][:3]]
+            now[4][0] = phase
+        self.cling = before.cling + (self.cling - before.cling) * x
+
+    def rows(self):
+        def fill(things, most, each):
+            rows = [row for thing in things[:most] for row in thing]
+            return rows + [[0.0] * 4] * (most * each - len(rows))
+        return fill(list(self.beings.values()), BEINGS, 7) + fill(self.rings, RINGS, 2) + fill(self.drops, DROPS, 2) + [[self.cling, self.fade, 0.0, 0.0]]
+
+
+def film(t, only=None, size=1.0):
     """Everything on the dome at `t`. `only` plays one scene over and over, by its number."""
-    if only is None:
-        t %= LENGTH
-        for _, seconds, turn, scene in SCENES:
-            if t < seconds:
-                break
-            t -= seconds
-    else:
-        _, seconds, turn, scene = SCENES[only]
+    if only is not None:
+        seconds = SCENES[only][1]
         t %= seconds
-    stage = scene(t, Stage())
-    stage.turn = turn
-    stage.fade = ease(t, 0.0, 0.7) * (1.0 - ease(t, seconds - 0.8, seconds - 0.1))
-    return stage
+        picture = Picture(only, t, size)
+        picture.fade = ease(t, 0.0, 0.5) * (1.0 - ease(t, seconds - 0.5, seconds))
+        return picture
+    t %= LENGTH
+    scene = 0
+    while t >= SCENES[scene][1]:
+        t -= SCENES[scene][1]
+        scene += 1
+    name, seconds, *_ = SCENES[scene]
+    picture = Picture(scene, t, size)
+    if scene == len(SCENES) - 1:
+        # Black only at the very end, before it all begins again.
+        picture.fade = 1.0 - ease(t, seconds - 1.6, seconds - 0.2)
+    if scene > 0 and t < LEFTOVERS:
+        end = SCENES[scene - 1][1]
+        before = Picture(scene - 1, end + t, size)
+        if name in CROSSFADES:
+            x = ease(t, 0.0, CROSSFADES[name])
+            picture.dim(x)
+            before.dim(1.0 - x)
+            if x < 1.0:
+                picture.beings.update({(who, 'before'): rows for who, rows in before.beings.items()})
+        else:
+            picture.flow_from(before, Picture(scene - 1, end, size), Picture(scene, 0.0, size), ease(t, 0.0, FLOW))
+        picture.rings += before.rings
+        picture.drops += before.drops
+    return picture
 
 
 def onCook(scriptOp):
@@ -768,8 +830,8 @@ def onCook(scriptOp):
     if scene != me.fetch('scene', None, storeDefault=False):
         me.store('scene', scene)
         me.store('from', t)
-    stage = film(t) if scene == 'All' else film(t - me.fetch('from', 0.0), [name for name, *_ in SCENES].index(scene))
-    rows = stage.rows(View(pars.Size.eval(), stage.turn))
+    only = None if scene == 'All' else [name for name, *_ in SCENES].index(scene)
+    rows = film(t if only is None else t - me.fetch('from', 0.0), only, pars.Size.eval()).rows()
     scriptOp.clear()
     scriptOp.numSamples = len(rows)
     for i, name in enumerate('xyzw'):
