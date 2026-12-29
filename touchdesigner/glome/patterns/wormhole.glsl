@@ -1,48 +1,73 @@
-// Bands of color and shadow pour down from the top of the dome, and their tempo climbs forever. It works like a
-// Shepard tone: several layers of bands come down at once, each at twice the tempo of the one before, and all of them speed up. The fastest layer fades
-// out while a slow one fades in, so after one doubling everything is back where it began and it can go on climbing.
+// Bands of color and shadow pour down from the top of the dome at a tempo that climbs forever: a Risset rhythm, like
+// the one in "Troy" from The Odyssey.
+//
+// There is one steady beat, in groups of six. One voice hits every beat, one every 2nd and one every 3rd, so they play
+// three against two. While the tempo doubles, every voice fades out every other hit. What is left at double the tempo
+// is exactly the pattern it began with, so it can start doubling again without anyone noticing.
 
-uniform float uCycle;   // how far into the current doubling, 0 to 1. The image at 1 is the same as at 0.
+uniform float uCycle;   // how far into the current doubling, 0 to 1
 uniform float uSeconds; // how long a doubling takes
-uniform float uLayers;  // how many layers there are, one doubling apart
-uniform float uSpeed;
-uniform float uStripes; // how close together the bands are
-uniform float uShadow;  // how much of each layer is shadow, 0 to 1
+uniform float uTempo;   // beats a second at the start of a doubling
+uniform float uSpeed;   // how fast the bands come down, in radians a second
+uniform float uWidth;   // width of a band, in radians
 uniform float uBrightness;
-uniform vec3 uColor1;   // the bands always come in this order, with shadow in between
-uniform vec3 uColor2;
-uniform vec3 uColor3;
+uniform vec3 uColor1;   // the voice that hits every beat
+uniform vec3 uColor2;   // every 2nd
+uniform vec3 uColor3;   // every 3rd
 
 #include "../../sphere_glsl"
 
 out vec4 fragColor;
 
-const float TEMPO = 2.0;    // bands a second in the middle layer
-const float BANDS = 0.8;    // bands per radian in the middle layer
-const float STRETCH = 0.75; // how that changes with each doubling: faster bands are wider, so they move faster still
+/** How bright a voice that hits every `every` beats is on a beat. `doubled` is how far into the doubling the beat is. */
+float hit(int beat, int every, float doubled) {
+	if (beat % every != 0)
+		return 0.0;
+	return (beat / every) % 2 == 0 ? 1.0 : 1.0 - doubled;
+}
 
-/** The bands of one layer: soft, brightest in the middle, with shadow in between. */
-vec3 bands(float place) {
-	float fromMiddle = abs(fract(place) - 0.5);
-	float light = smoothstep(max((1.0 - uShadow) / 2.0, 0.001), 0.0, fromMiddle);
-	int which = int(mod(floor(place), 3.0));
-	return light * (which == 0 ? uColor1 : which == 1 ? uColor2 : uColor3);
+/** 1 in the middle of a band, falling to 0 at its edges. */
+float band(float offset, float width) {
+	return max(0.0, 1.0 - abs(offset) / max(width / 2.0, 0.001));
 }
 
 void main() {
 	float fromTop = geodesic(sphereDirection(vUV.st), vec3(0.0, 1.0, 0.0));
 
-	vec3 dark = vec3(1.0);
-	int count = int(uLayers);
-	for (int i = 0; i < count; i++) {
-		float height = (float(i) + uCycle) / float(count);
-		float doublings = float(i) + uCycle - float(count) / 2.0;
-		float strength = count == 1 ? 1.0 : pow(sin(SPHERE_PI * height), 2.0);
+	// Every band leaves the top on its beat and keeps its brightness on the way down. So what you see here is the beat
+	// as it was when this spot's light left the top.
+	float speed = max(uSpeed, 0.001);
+	float now = fract(uCycle - fromTop / (speed * uSeconds));
 
-		// The tempo is how fast this grows: TEMPO * 2^doublings.
-		float passed = uSpeed * TEMPO * uSeconds / log(2.0) * exp2(doublings);
-		float density = uStripes * BANDS * pow(STRETCH, doublings);
-		dark *= 1.0 - strength * bands(passed - density * fromTop);
+	// Beats are counted so that the count doubles along with the tempo. Beat 2n of one doubling is beat n of the next.
+	float first = max(uTempo, 0.001) * uSeconds / log(2.0);
+	float count = first * exp2(now);
+
+	float widest = 1.6 * uWidth;
+	int reach = min(int(ceil(widest / 2.0 / speed * uTempo * 2.0)) + 1, 100);
+	int nearest = int(round(count));
+
+	vec3 dark = vec3(1.0);
+	for (int i = -reach; i <= reach; i++) {
+		int beat = nearest + i;
+		if (beat < 1)
+			continue;
+		float doubled = log2(float(beat) / first);
+		float offset = (doubled - now) * uSeconds * speed;
+
+		// Beats from just before or after this doubling, under the number they have there.
+		if (doubled < 0.0) {
+			beat *= 2;
+			doubled += 1.0;
+		} else if (doubled >= 1.0) {
+			if (beat % 2 != 0)
+				continue;
+			beat /= 2;
+			doubled -= 1.0;
+		}
+		dark *= 1.0 - uColor1 * hit(beat, 1, doubled) * band(offset, 0.6 * uWidth);
+		dark *= 1.0 - uColor2 * hit(beat, 2, doubled) * band(offset, widest);
+		dark *= 1.0 - uColor3 * hit(beat, 3, doubled) * band(offset, uWidth);
 	}
 	fragColor = TDOutputSwizzle(vec4((1.0 - dark) * uBrightness, 1.0));
 }
