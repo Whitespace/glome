@@ -4,17 +4,12 @@ uniform float uPasses; // how many crossings have gone by
 uniform float uCount;  // how many comets are up at once
 uniform float uWidth;  // width of the head, in radians
 uniform float uTrail;  // length of the trail, in radians
+uniform float uBrightness;
 
 #include "../../sphere_glsl"
+#include "../../random_glsl"
 
 out vec4 fragColor;
-
-/** A repeatable random number from 0 to 1 (PCG). */
-float random(uint seed) {
-	seed = seed * 747796405u + 2891336453u;
-	seed = ((seed >> ((seed >> 28u) + 4u)) ^ seed) * 277803737u;
-	return float((seed >> 22u) ^ seed) / 4294967295.0;
-}
 
 /** 1 in the middle, easing to 0 at a distance of 1. */
 float soften(float x) {
@@ -57,5 +52,5 @@ void main() {
 		float travelled = fract(passes) * (SPHERE_PI + uTrail);
 		color += comet(direction, uint(passes) * 64u + uint(i) * 4u, travelled);
 	}
-	fragColor = TDOutputSwizzle(vec4(min(color, 1.0), 1.0));
+	fragColor = TDOutputSwizzle(vec4(min(color, 1.0) * uBrightness, 1.0));
 }

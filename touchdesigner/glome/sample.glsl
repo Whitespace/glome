@@ -31,5 +31,9 @@ void main() {
 		total += weight * textureLod(sSphere, sphereUV(point), 0.0).rgb;
 		weights += weight;
 	}
-	Color[id] = vec4(total / weights * TDIn_on(), 1.0);
+	vec3 color = total / weights;
+
+	// Patterns may ask for more than the limit. Dim those LEDs just enough, keeping their hue.
+	color *= min(1.0, uLimit / max(max(color.r, max(color.g, color.b)), 1e-6));
+	Color[id] = vec4(color * TDIn_on(), 1.0);
 }

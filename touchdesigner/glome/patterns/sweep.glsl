@@ -3,6 +3,7 @@
 uniform float uPhase;    // 0 to 1 over all three sweeps
 uniform float uWidth;    // width of the band, in radians
 uniform float uStraight; // 1 measures through the air instead of along the surface
+uniform float uBrightness;
 
 #include "../../sphere_glsl"
 
@@ -36,5 +37,5 @@ void main() {
 
 	vec3 color = vec3(0.0);
 	color[sweep] = max(0.0, 1.0 - abs(offset) / (uWidth / 2.0));
-	fragColor = TDOutputSwizzle(vec4(color, 1.0));
+	fragColor = TDOutputSwizzle(vec4(color * uBrightness, 1.0));
 }
