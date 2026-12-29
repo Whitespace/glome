@@ -72,8 +72,9 @@ void main() {
 		float weight = exp(min(-body(p, i, depth) / cling, 30.0));
 		vec4 feeling = uStage[i + 3], look = uStage[i + 4];
 		float wave = 0.5 + 0.5 * cos(2.0 * SPHERE_PI * (depth * look.y - look.x));
+		float rim = 1.0 - min(3.4 / max(uStage[i].w - uStage[i + 2].w, 0.1), 0.6); // as wide on a small one as on a big one
 		liquid += weight;
-		paint += weight * mix(uStage[i + 2].rgb, feeling.rgb, feeling.w * smoothstep(0.15, 0.85, wave) * (1.0 - uStage[i + 6].z * smoothstep(0.7, 0.9, depth)));
+		paint += weight * mix(uStage[i + 2].rgb, feeling.rgb, feeling.w * smoothstep(0.15, 0.85, wave) * (1.0 - uStage[i + 6].z * smoothstep(rim - 0.1, rim + 0.1, depth)));
 	}
 	for (int i = FIRST_DROP; i < LAST; i += 2) {
 		if (uStage[i].w <= 0.0)

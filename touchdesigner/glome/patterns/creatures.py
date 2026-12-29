@@ -34,9 +34,23 @@ WARM = (1.0, 0.9, 0.7)
 SORROW = (0.0, 0.06, 1.0)
 ANGER = (1.0, 0.0, 0.0)
 
-GROWN = 11.0                 # radius of a grown body
+GROWN = 10.8                 # radius of a grown body
 SPEED = 55.0                 # how fast a call travels, in degrees a second
 AWAY = 105.0                 # out of sight
+
+# The panels. Between them is a pipe and a dark gap, wider on the real dome than in its file. Whatever stands across a gap
+# looks broken, so whoever stands still does it in the middle of a panel, well away from its edges, and gaps are only
+# crossed on the move. A body and its eye fit in one of the six big ones up to size 0.95, and in one of the four small
+# ones, at the front, back and sides, up to 0.65.
+LEFT, RIGHT = (-20.9, 0.0), (20.9, 0.0)
+FRONT_LEFT, FRONT_RIGHT, BACK_LEFT, BACK_RIGHT = (-38.7, -38.7), (38.7, -38.7), (-38.7, 38.7), (38.7, 38.7)
+FRONT, BACK, SIDE_LEFT, SIDE_RIGHT = (0.0, -31.7), (0.0, 31.7), (-58.3, 0.0), (58.3, 0.0)  # the small ones
+AROUND = [SIDE_RIGHT, BACK_RIGHT, BACK, BACK_LEFT, SIDE_LEFT, FRONT_LEFT, FRONT, FRONT_RIGHT]
+
+# Two that live together share a big one, side by side, at this size and with both eyes on the same side.
+SHARED = 0.67
+NEXT_TO = 7.4
+ONE, OTHER = (0.0, -NEXT_TO), (0.0, NEXT_TO)
 
 BEINGS, RINGS, DROPS = 4, 8, 24  # the same numbers are in creatures.glsl
 
@@ -69,6 +83,17 @@ def mix(a, b, x):
 def joy(color):
     """Joy has no color of its own: it's ripples of light and dark in whatever color you are."""
     return mix((0.0, 0.0, 0.0), color, 0.12)
+
+
+def plus(place, offset):
+    """Moves a place by some degrees along the surface, which takes more on the flat map further out."""
+    far = math.hypot(*place)
+    if far < 0.01:
+        return offset
+    x, y = place[0] / far, place[1] / far
+    outwards, around = offset[0] * x + offset[1] * y, offset[1] * x - offset[0] * y
+    around *= math.radians(far) / max(math.sin(math.radians(far)), 0.3)
+    return place[0] + outwards * x - around * y, place[1] + outwards * y + around * x
 
 
 def polar(turn, far):
@@ -155,26 +180,29 @@ class Being:
         return self
 
     def rows(self, view):
-        x, y = self.path(self.t)
+        place = self.path(self.t)
         size = GROWN * self.size
-        drift = [0.9 * math.sin(0.9 * self.t + self.color[1] * 5.0), 0.9 * math.sin(0.7 * self.t + self.color[2] * 4.0)]
-        head = (x + drift[0], y + drift[1])
-        back = self.tail or self.path(self.t - 0.2)
-        back = (back[0] + drift[0], back[1] + drift[1])
+        ahead = self.path(self.t + self.lead)
+        ahead = (ahead[0] - place[0], ahead[1] - place[1])
+        far = math.hypot(*ahead)
+        going = ease(far, 0.5, 7.0)
+        out = min(self.eye, 1.0)
+
+        # The body makes room for its own eye, so that both together are in the middle of the place.
+        room = -4.5 * out * (1.0 - going)
+        drift = (0.5 * math.sin(0.9 * self.t + self.color[1] * 5.0), 0.5 * math.sin(0.7 * self.t + self.color[2] * 4.0))
+        drift = [drift[i] + room * self.look[i] for i in (0, 1)]
+        head = plus(place, drift)
+        back = plus(self.tail or self.path(self.t - 0.2), drift)
 
         # The same amount of liquid, however long it gets.
         length = math.dist(head, back)
         thin = (math.sqrt(length * length + (math.pi * size) ** 2) - length) / math.pi
         front, rear = min(thin * (1.0 + 0.012 * length), size), thin * (1.0 - min(0.012 * length, 0.5))
 
-        ahead = self.path(self.t + self.lead)
-        ahead = (ahead[0] - x, ahead[1] - y)
-        far = math.hypot(*ahead)
-        going = ease(far, 0.5, 7.0)
-        reach = size + 5.5 + self.hole
+        reach = size + 5.0 + self.hole
         eye = [self.look[i] * reach * (1.0 - going) + (ahead[i] / far * (reach + 0.35 * far) * going if far else 0.0) for i in (0, 1)]
-        out = min(self.eye, 1.0)
-        eye = (head[0] + eye[0] * out, head[1] + eye[1] * out)
+        eye = plus(head, (eye[0] * out, eye[1] * out))
         ball = 3.6 * max(self.eye, 0.0) * (0.5 + 0.5 * min(self.size, 1.0)) if self.light > 0.0 else 0.0
 
         return [
@@ -263,15 +291,16 @@ def born(t, s):
         u = (t - start) / 1.7
         came += ease(u, 0.9, 1.15)
         if 0.0 < u < 1.0:
-            s.drop(polar(2.4 * i + 1.3 * (1.0 - u), 82.0 * (1.0 - u * u)), 3.6, HIM)
-    path = moves((0.0, 0.0), (10.6, 11.2, (15.0, 6.0)), (11.9, 12.5, (-20.0, -14.0)), (12.9, 13.5, (-34.0, 30.0)),
-                 (13.6, 14.2, (30.0, 38.0)), (14.3, 14.9, (42.0, -24.0)), (15.0, 15.6, (-10.0, -40.0)), (15.7, 16.4, (0.0, 0.0)))
-    him = Being(t, HIM, path, 0.62 * math.sqrt(came / many))
+            s.drop(plus(LEFT, polar(2.4 * i + 1.3 * (1.0 - u), 82.0 * (1.0 - u * u))), 3.6, HIM)
+    # He tries out one panel after another.
+    path = moves(LEFT, (10.6, 11.1, RIGHT), (11.8, 12.3, BACK_RIGHT), (12.8, 13.2, BACK), (13.6, 14.0, BACK_LEFT),
+                 (14.4, 14.8, SIDE_LEFT), (15.2, 15.6, FRONT_LEFT), (16.0, 16.5, LEFT))
+    him = Being(t, HIM, path, 0.64 * math.sqrt(came / many))
     him.beat(*(0.6 + 0.3 * i + 1.75 for i in range(many)), much=0.16)
-    him.wobble = 0.22 - 0.14 * ease(t, 6.0, 8.0)
+    him.wobble = 0.2 - 0.14 * ease(t, 6.0, 8.0)
     him.pulse(joy(HIM), 0.75 * ease(t, 6.0, 7.0), (6.0, 0.5), (10.0, 0.7), (13.0, 1.8))
     him.eye = 0.0
-    him.wake(7.6).glance((0.0, 1.0), (8.5, (-1.0, 0.1)), (9.2, (1.0, 0.2)), (9.8, (0.2, -1.0)))
+    him.wake(7.6).glance((0.0, 1.0), (8.5, (-1.0, 0.1)), (9.2, (0.2, -1.0)), (9.8, (1.0, 0.0)))
     him.call(s, 6.8, strength=0.6)
     s.beings = [him]
     s.cling = 2.5
@@ -280,19 +309,20 @@ def born(t, s):
 
 def alone(t, s):
     """He goes to both ends of the world and calls. Nobody calls back."""
-    path = moves((0.0, 0.0), (0.9, 1.6, (-28.0, 14.0)), (1.8, 2.6, (-54.0, 4.0)), (7.6, 8.4, (-10.0, -16.0)), (8.6, 9.6, (54.0, 0.0)),
-                 (14.0, 16.0, (0.0, 0.0)))
-    him = Being(t, HIM, path, keys(t, (0.0, 0.62), (9.0, 1.0)))
+    path = moves(LEFT, (0.9, 1.5, BACK_LEFT), (1.9, 2.5, SIDE_LEFT), (7.4, 8.0, LEFT), (8.3, 8.8, RIGHT), (9.1, 9.7, FRONT_RIGHT),
+                 (14.0, 14.7, RIGHT), (15.1, 15.8, LEFT))
+    him = Being(t, HIM, path, keys(t, (0.0, 0.64), (7.4, 0.64), (9.6, 0.95)))
     sad = ease(t, 12.2, 14.0)
     him.pulse(mix(joy(HIM), SORROW, sad), 0.7 + 0.2 * sad, (0.0, 1.0), (4.5, 0.8), (11.5, 0.6), (13.5, -0.5))
-    him.glance((-1.0, 0.0), (5.2, (0.0, 1.0)), (5.9, (0.0, -1.0)), (6.6, (1.0, 0.0)), (11.6, (0.3, 1.0)), (12.3, (0.3, -1.0)), (13.0, (-1.0, 0.0)))
+    him.glance((-1.0, 0.0), (5.2, (0.0, 1.0)), (5.9, (0.0, -1.0)), (6.6, (1.0, 0.0)), (8.8, (0.7, -0.7)), (11.6, (0.7, 0.7)),
+               (12.3, (-0.7, -0.7)), (13.0, (-0.7, 0.7)))
     him.call(s, 3.4, 4.0).call(s, 10.4, 11.0)
-    him.eye = 1.0 - ease(t, 16.2, 17.4)
-    him.size *= 1.0 - 0.2 * ease(t, 15.6, 17.4)
+    him.eye = 1.0 - ease(t, 16.4, 17.4)
+    him.size *= 1.0 - 0.2 * ease(t, 15.8, 17.4)
     him.light = 1.0 - 0.3 * sad - 0.25 * ease(t, 15.6, 17.4)
     # And then, from somewhere past the edge of the world:
     for at in (18.0, 18.6):
-        s.ring(t - at, (0.0, -88.0), HER)
+        s.ring(t - at, (LEFT[0], -88.0), HER)
         him.beat(at + 88.0 / SPEED, much=0.25)
     heard = 18.0 + 88.0 / SPEED
     him.wake(heard)
@@ -305,103 +335,106 @@ def alone(t, s):
 
 def hello(t, s):
     """Someone else!"""
-    him = Being(t, HIM, moves((-22.0, 0.0), (2.2, 2.6, (-32.0, 7.0)), (7.6, 8.4, (-22.0, 0.0)), (17.2, 18.4, (-11.5, 0.0))))
-    her = Being(t, HER, moves((0.0, -AWAY), (0.8, 1.9, (34.0, -44.0)), (3.0, 3.8, (22.0, 0.0)), (17.2, 18.4, (11.5, 0.0))))
+    him = Being(t, HIM, moves(LEFT, (2.2, 2.6, BACK_LEFT), (7.8, 8.5, LEFT), (14.2, 15.0, plus(LEFT, ONE))))
+    her = Being(t, HER, moves((20.0, -AWAY), (0.8, 1.7, FRONT_RIGHT), (3.0, 3.7, RIGHT), (14.2, 15.0, plus(LEFT, OTHER))))
     # He's scared of what he wished for.
-    shy = ease(t, 2.0, 2.5) - ease(t, 7.0, 8.4)
-    him.size = 1.0 - 0.3 * shy
-    him.wobble += 0.12 * shy
-    him.eye = 1.0 - 0.65 * shy
-    love = ease(t, 15.4, 16.2)
+    shy = ease(t, 2.0, 2.5) - ease(t, 7.2, 8.4)
+    home = ease(t, 14.2, 15.0)
+    love = ease(t, 16.0, 16.8)
+    him.size = 0.95 - 0.3 * shy - (0.95 - SHARED) * home
+    her.size = 0.95 - (0.95 - SHARED) * home
+    him.wobble += 0.08 * shy
+    him.eye = 1.0 - 0.5 * shy
     him.pulse(mix(mix(joy(HIM), SORROW, shy), HER, love), 0.7 + 0.3 * love, (1.8, 0.6), (2.4, -1.8), (6.6, -1.0), (8.0, 0.8), (22.0, 1.3))
     her.pulse(mix(joy(HER), HIM, love), 0.6 + 0.4 * love, (0.0, 0.7), (22.0, 1.3))
-    him.glance((0.4, -1.0), (2.8, (1.0, 0.0)))
-    her.glance((-1.0, 0.0), (5.0, (-0.5, 0.9)), (5.6, (-1.0, 0.0)))
+    him.glance((0.7, -0.7), (8.4, (1.0, 0.0)))
+    her.glance((-0.7, 0.7), (3.7, (-1.0, 0.0)), (4.6, (-0.5, 0.87)), (5.2, (-1.0, 0.0)), (14.4, (1.0, 0.0)))
     # Two calls. Two back. And then both at once.
     her.call(s, 6.0, 6.6)
-    him.beat(6.0 + 50.0 / SPEED, 6.6 + 50.0 / SPEED, much=0.15)
+    him.beat(7.3, 7.9, much=0.15)
     him.call(s, 9.4, 10.0)
     her.beat(10.2, 10.8, much=0.15)
-    her.call(s, 12.3, 12.9)
-    him.call(s, 12.3, 12.9)
-    # Their eyes reach out until they touch.
-    reach = 1.0 + 0.07 * ease(t, 14.2, 15.3) - 0.4 * ease(t, 17.2, 18.2)
-    if t > 14.0:
-        him.look, her.look = (reach, 0.0), (-reach, 0.0)
-        turned = ease(t, 17.0, 18.0)
-        him.look = mix(him.look, (0.15, 1.0), turned)
-        her.look = mix(her.look, (-0.15, 1.0), turned)
-    s.ring(t - 15.4, (0.0, 0.0), HIM)
-    s.ring(t - 15.6, (0.0, 0.0), HER)
-    him.beat(15.4, 19.0, 19.8, 20.6)
-    her.beat(15.4, 19.4, 20.2, 21.0)
+    her.call(s, 12.0, 12.6)
+    him.call(s, 12.0, 12.6)
+    # They move in together, and their eyes touch.
+    touch = ease(t, 15.4, 16.0) - ease(t, 17.4, 18.2)
+    if t > 15.0:
+        him.look, her.look = mix((1.0, 0.0), (0.9, 0.36), touch), mix((1.0, 0.0), (0.9, -0.36), touch)
+    s.ring(t - 16.0, LEFT, HIM)
+    s.ring(t - 16.3, LEFT, HER)
+    him.beat(16.0, 19.0, 19.8, 20.6, much=0.12)
+    her.beat(16.0, 19.4, 20.2, 21.0, much=0.12)
     s.beings = [him, her]
     return s
 
 
 def together(t, s):
     """They fall around each other, faster and faster, until there's no telling who is who."""
-    turn = math.pi + 0.22 * min(t, 11.0) ** 1.75
-    def orbit(late):
+    def orbit(way, start):
         def path(t):
-            a = math.pi + 0.22 * min(max(t, 0.0), 11.0) ** 1.75 + late
-            return polar(a, keys(t, (0.0, 12.0), (5.0, 38.0), (7.0, 38.0), (11.0, 0.0)))
+            a = way * math.pi / 2.0 + 1.1 * min(max(t - 0.6, 0.0), 10.4) + 0.12 * min(max(t - 0.6, 0.0), 10.4) ** 1.9
+            round_ = polar(a, 46.0)
+            return mix(mix(plus(LEFT, start), round_, ease(t, 0.6, 1.5)), LEFT, ease(t, 8.6, 11.0))
         return path
-    one = ease(t, 9.6, 11.4)
-    him, her = Being(t, HIM, orbit(0.0)), Being(t, HER, orbit(math.pi))
+    one = ease(t, 9.8, 11.2)
+    him, her = Being(t, HIM, orbit(-1.0, ONE)), Being(t, HER, orbit(1.0, OTHER))
     him.pulse(HER, 1.0, (0.0, 1.0), (11.0, 1.6), (18.0, 1.0))
     her.pulse(HIM, 1.0, (0.0, 1.0), (11.0, 1.6), (18.0, 1.0))
     her.phase += 0.5 * one  # so the waves of both are the same waves
-    for i, q in enumerate((him, her)):
-        q.size = 1.0 + 1.3 * ease(t, 10.6, 13.0)
+    for q in (him, her):
+        q.size = SHARED + (0.95 - SHARED) * ease(t, 0.6, 2.0) + 0.4 * one
         q.waves = 0.8 + 0.5 * one
         q.rim = 1.0 - one
         q.lead = 0.2
-        q.beat(*(11.6 + 0.8 * n for n in range(8)), much=0.12)
-        q.glance(polar(turn + math.pi * (1 + i), 1.0)) if t < 9.0 else q.glance(polar(0.9 * t + math.pi * i, 1.0))
-        q.eye = 1.0 - ease(t, 8.0, 9.0) + ease(t, 12.0, 12.8)
-    for n in range(8):
-        s.ring(t - 11.6 - 0.8 * n, (0.0, 0.0), (HIM, HER)[n % 2])
+        q.beat(*(11.6 + 0.8 * n for n in range(8)), much=0.1)
+        q.look = (1.0, 0.0)
+        # There's only one of them now, and it doesn't need to look for anybody.
+        q.eye = 1.0 - ease(t, 9.0, 10.0)
+    # They fill one panel, and what they feel fills the rest of the dome.
+    for n in range(16):
+        s.ring(t - 11.4 - 0.4 * n, LEFT, (HIM, HER)[n % 2])
     s.beings = [him, her]
     s.cling = 1.0 + 3.0 * ease(t, 8.0, 10.0)
     return s
 
 
 def fight(t, s):
-    """It starts over nothing. Then they tear."""
-    mad = ease(t, 1.8, 3.0) * (1.0 - ease(t, 9.4, 9.9))
-    tore = 9.6
-    him = Being(t, HIM, moves((-11.5, 0.0), (7.2, tore, (-30.0, 0.0)), (tore, tore + 0.3, (-40.0, 0.0)), (11.5, 13.5, (-24.0, 0.0))))
-    her = Being(t, HER, moves((11.5, 0.0), (7.2, tore, (30.0, 0.0)), (tore, tore + 0.3, (42.0, 0.0)), (12.0, 14.0, (60.0, -92.0))))
+    """It starts over nothing. She moves out, and he won't let go."""
+    tore = 10.0
+    mad = ease(t, 1.6, 2.8) * (1.0 - ease(t, tore - 0.2, tore + 0.3))
+    held = RIGHT  # where they tear, in the middle of a panel
+    him = Being(t, HIM, moves(plus(LEFT, ONE), (2.6, 3.1, LEFT)))
+    her = Being(t, HER, moves(plus(LEFT, OTHER), (2.6, 3.1, RIGHT), (7.4, 7.9, FRONT_RIGHT),
+                              (12.4, 14.0, (70.0, -96.0))))
     hurt = ease(t, tore, tore + 1.2)
     him.pulse(mix(mix(HER, ANGER, mad), SORROW, hurt), 1.0, (1.6, 0.9), (3.0, 3.2), (tore, 3.2), (tore + 1.0, -0.5))
     her.pulse(mix(mix(HIM, ANGER, mad), SORROW, hurt), 1.0, (1.6, 0.9), (3.0, 3.2), (tore, 3.2), (tore + 1.0, -0.5))
-    for q, way, shouts in ((him, 1.0, (4.0, 5.5, 6.5)), (her, -1.0, (3.2, 4.8, 6.1))):
-        lunge = sum(bump(t, at, 0.2) for at in shouts) - 0.7 * sum(bump(t, at + 0.15, 0.25) for at in ((3.2, 4.8, 6.1) if way > 0 else (4.0, 5.5, 6.5)))
+    his, hers = (4.6, 5.9, 6.8), (3.9, 5.3, 6.4)
+    for q, way, shouts, hits in ((him, 1.0, his, hers), (her, -1.0, hers, his)):
+        lunge = sum(bump(t, at, 0.2) for at in shouts) - 0.7 * sum(bump(t, at + 0.5, 0.25) for at in hits)
         path = q.path
-        q.path = lambda t, path=path, way=way, lunge=lunge: (path(t)[0] + 5.0 * way * lunge, path(t)[1])
-        q.spikes = mad * (5.0 + 4.0 * max(lunge, 0.0))
-        q.size = 1.0 + 0.15 * max(lunge, 0.0) - 0.15 * hurt
-        q.look = mix((0.15 * way, 1.0), (0.0, 1.35), mad)
-        q.eye = 1.0 - ease(t, tore, tore + 0.4)
+        strain = 1.1 * way * ease(t, 7.9, tore) * (1.0 - ease(t, tore, tore + 0.2)) * math.sin(31.0 * t)
+        q.path = lambda t, path=path, push=2.5 * way * lunge + strain: (path(t)[0] + push, path(t)[1])
+        q.spikes = mad * (3.0 + 2.5 * max(lunge, 0.0))
+        q.size = keys(t, (2.6, SHARED), (3.1, 0.8), (tore, 0.8), (tore + 1.0, 0.78)) + 0.1 * max(lunge, 0.0)
+        q.look = mix((1.0, 0.0), (way, 0.0), ease(t, 2.6, 3.1))
         for at in shouts:
             s.ring(t - at, path(at), ANGER, 1.0, 75.0)
-        # They're still stuck to each other when they pull away.
-        if 7.2 < t:
-            held = (-2.0 * way, 0.0)
-            stuck = ease(t, 7.2, 8.2) * (1.0 - ease(t, tore, tore + 0.25))
-            q.tail = mix(q.path(t - 0.2), held, stuck)
-            q.pinch = 0.75 * ease(t, 7.4, tore) * (1.0 - ease(t, tore, tore + 0.25))
+        # She pulls away, and what's between them stretches.
+        stuck = ease(t, 7.0, 7.5) * (1.0 - ease(t, tore, tore + 0.25))
+        q.tail = mix(q.path(t - 0.2), held, stuck)
+        q.pinch = 0.7 * ease(t, 7.8, tore) * (1.0 - ease(t, tore, tore + 0.25))
+    her.look = mix(her.look, (0.7, -0.7), ease(t, 7.2, 7.8))
+    her.eye = 1.0 - ease(t, tore, tore + 0.4)
+    him.eye = 1.0 - ease(t, tore, tore + 0.4) + ease(t, 12.6, 13.4)
     him.light = 1.0 - 0.5 * ease(t, 11.0, 15.0)
     her.light = 1.0 - 0.3 * hurt
-    him.eye += 0.8 * ease(t, 13.0, 13.8)
-    him.glance((1.0, 0.0), (14.4, (0.75, -0.75)))
+    him.glance((1.0, 0.0), (13.6, (0.7, -0.7)))
     # What was between them is lost.
     for i in range(6):
         age = t - tore
         if age > 0.0:
-            out = polar(1.05 * i + 0.5, 5.0 + 60.0 * age)
-            s.drop(out, 3.4, (HIM, HER)[i % 2])
+            s.drop(plus(held, polar(1.05 * i + 0.5, 4.0 + 55.0 * age)), 3.4, (HIM, HER)[i % 2])
     s.beings = [him, her]
     s.cling = 1.0 + 1.5 * ease(t, 7.0, 7.4)
     return s
@@ -409,16 +442,15 @@ def fight(t, s):
 
 def lost(t, s):
     """He calls to where she went. It doesn't carry."""
-    place = (-24.0, 0.0)
-    him = Being(t, HIM, still(*place), 0.85 - 0.15 * ease(t, 3.0, 14.0))
+    him = Being(t, HIM, still(*LEFT), 0.8 - 0.12 * ease(t, 3.0, 14.0))
     hoping = ease(t, 6.6, 7.4) - ease(t, 10.0, 12.0)
     him.light = 0.5 + 0.35 * hoping
     him.pulse(SORROW, 1.0, (0.0, -0.45), (6.5, -0.45), (7.5, 0.4), (9.5, 0.2), (11.0, -0.35))
     him.eye = 0.75 + 0.25 * hoping - 0.75 * ease(t, 12.0, 13.8)
-    him.glance((0.75, -0.75), (3.6, (0.2, -1.0)), (6.8, (0.75, -0.75)))
+    him.glance((0.7, -0.7), (3.6, (-0.2, -1.0)), (6.8, (0.7, -0.7)))
     him.call(s, 7.8, strength=0.7, reach=62.0).call(s, 8.5, strength=0.5, reach=48.0)
-    weep(t, s, place, 0.2, 6.8)
-    weep(t, s, place, 10.6, 16.0)
+    weep(t, s, LEFT, 0.2, 6.8)
+    weep(t, s, LEFT, 10.6, 16.0)
     s.beings = [him]
     s.cling = 1.6
     return s
@@ -426,48 +458,56 @@ def lost(t, s):
 
 def friend(t, s):
     """Nobody fixes it. Somebody closes around him, and stays."""
-    better = ease(t, 11.6, 15.0)
-    hug = ease(t, 8.6, 10.2) - ease(t, 15.4, 16.0)
-    nudge = bump(t, 5.6, 0.25) + bump(t, 6.9, 0.25)
-    def play(late):
-        return lambda t: polar(2.4 * (t - 16.0) + late, 30.0 * ease(t, 15.8, 16.8))
-    him = Being(t, HIM, lambda t: (play(0.0)(t)[0] - 4.0 * nudge, play(0.0)(t)[1]), 0.7 + 0.3 * better)
-    way = moves((-AWAY, -30.0), (0.6, 1.2, (-52.0, 34.0)), (1.4, 1.9, (-30.0, -34.0)), (2.1, 2.6, (12.0, 40.0)), (2.8, 3.3, (40.0, -12.0)),
-                (3.8, 4.4, (25.0, 0.0)), (8.2, 9.6, (0.0, 0.0)))
-    pal = Being(t, FRIEND, lambda t: (way(t)[0] - 5.0 * nudge + play(math.pi)(t)[0], way(t)[1] + play(math.pi)(t)[1]), 0.85)
+    better = ease(t, 11.6, 14.6)
+    hug = ease(t, 8.6, 10.0) - ease(t, 15.0, 15.6)
+    nudge = bump(t, 6.0, 0.22) + bump(t, 7.2, 0.22)
+    # Makes room, gets nudged, gets held. Then they chase each other over the panels.
+    his = moves(LEFT, (4.6, 5.2, plus(LEFT, ONE)), (8.2, 9.4, LEFT), (15.8, 16.2, BACK), (16.4, 16.8, BACK_RIGHT), (17.0, 17.4, RIGHT), (17.6, 18.0, FRONT), (18.2, 18.7, LEFT))
+    pals = moves((-60.0, AWAY), (0.6, 1.1, BACK_LEFT), (1.5, 2.0, BACK), (2.4, 2.9, BACK_RIGHT), (3.4, 3.9, RIGHT), (4.6, 5.2, plus(LEFT, OTHER)), (8.2, 9.4, LEFT),
+                 (16.1, 16.5, BACK), (16.7, 17.1, BACK_RIGHT), (17.3, 17.7, RIGHT))
+    him = Being(t, HIM, lambda t: plus(his(t), (0.0, -2.0 * nudge)), 0.64 - 0.05 * hug)
+    pal = Being(t, FRIEND, lambda t: plus(pals(t), (0.0, -3.0 * nudge)), 0.65)
     him.light = 0.45 + 0.55 * better
     him.pulse(mix(SORROW, joy(HIM), better), 1.0 - 0.3 * better, (8.0, -0.4), (11.0, -0.2), (14.0, 0.8), (17.0, 1.6))
-    him.eye = 0.0
-    him.eye = 0.35 * ease(t, 5.6, 6.0) - 0.35 * ease(t, 7.4, 8.0) + ease(t, 12.6, 13.6)
-    him.glance((1.0, 0.0), (14.4, (0.0, 1.0)))
+    him.eye = 0.55 * ease(t, 6.0, 6.3) - 0.55 * ease(t, 7.8, 8.4) + ease(t, 15.3, 15.8)
+    him.glance((1.0, 0.0), (18.6, (1.0, 0.0)))
     him.lead = pal.lead = 0.25
-    pal.size = 0.85 + 0.95 * hug
-    pal.hole = 11.8 * hug
-    pal.wobble = 0.06 - 0.02 * hug
+    pal.size = 0.65 + 0.77 * hug
+    pal.hole = 9.8 * hug
+    pal.wobble = 0.05 - 0.03 * hug
     pal.pulse(joy(FRIEND), 0.6 - 0.35 * hug, (0.0, 1.6), (4.0, 1.0), (8.0, 0.5), (15.0, 0.5), (17.0, 1.6))
-    pal.glance((-1.0, 0.0), (7.8, (-0.7, 0.7)), (13.6, (0.0, -0.8)))
-    pal.eye = 1.0 - ease(t, 9.2, 10.0) + ease(t, 15.4, 16.0)
-    weep(t, s, (0.0, 0.0), 0.0, 7.6)
-    pal.call(s, 17.4)
-    him.call(s, 18.0)
-    pal.call(s, 18.6)
-    him.call(s, 18.6)
+    pal.glance((-1.0, 0.0), (4.7, (1.0, 0.0)), (5.6, (0.9, -0.36)), (15.2, (-1.0, 0.0)))
+    pal.eye = 1.0 - ease(t, 8.2, 8.9) + ease(t, 15.3, 15.8)
+    weep(t, s, LEFT, 0.0, 7.6)
+    pal.call(s, 18.4)
+    him.call(s, 19.0)
+    pal.call(s, 19.6)
+    him.call(s, 19.6)
     s.beings = [him, pal]
     return s
+
+
+def pair_turn(t, *rates):
+    """The angle he's at when two turn around each other in one panel. She's across from him."""
+    return -math.pi / 2.0 + total(t, *rates)
 
 
 def reunion(t, s):
     """As far apart as the world allows. Two calls."""
     met = 11.6
+    rates = (14.0, 0.0), (15.0, 1.6), (17.0, 1.6), (18.0, 0.0)
+    whole = total(20.0, *rates)
+    angle = pair_turn(t, *rates) - whole
     def side(way):
         def path(t):
             if t < met:
-                return way * 54.0 * (1.0 - min(max((t - met + 0.9) / 0.9, 0.0), 1.0) ** 1.6), 0.0
-            return polar((0.0 if way > 0 else math.pi) + 1.5 * (t - met), 15.0 * ease(t, 14.6, 16.6))
+                u = min(max((t - met + 0.9) / 0.9, 0.0), 1.0) ** 1.6
+                return mix(SIDE_LEFT if way < 0.0 else SIDE_RIGHT, LEFT, u)
+            return plus(LEFT, polar(pair_turn(t, *rates) - whole + (math.pi if way > 0.0 else 0.0), NEXT_TO * ease(t, 14.2, 15.6)))
         return path
     him, her = Being(t, HIM, side(-1.0)), Being(t, HER, side(1.0))
-    one = ease(t, met - 0.3, met) - ease(t, 14.6, 16.0)
-    for i, (q, other, up) in enumerate(((him, HER, 6.5), (her, HIM, 3.4))):
+    one = ease(t, met - 0.3, met) - ease(t, 14.0, 15.4)
+    for i, (q, other, up) in enumerate(((him, HER, 6.9), (her, HIM, 3.4))):
         way = 1.0 - 2.0 * i
         hope = ease(t, up, up + 0.6)
         glad = ease(t, met - 0.6, met)
@@ -477,21 +517,22 @@ def reunion(t, s):
         q.eye = 0.0
         q.wake(up)
         q.glance((-0.5 * way, -0.8), (up + 0.3, (way, 0.0)))
-        q.eye *= 1.0 - ease(t, met - 0.4, met - 0.05) + ease(t, met + 0.5, met + 1.0)
+        q.eye *= 1.0 - ease(t, met - 0.4, met - 0.05) + ease(t, 15.2, 15.8)
         if t > met:
-            q.glance(polar((math.pi if i == 0 else 0.0) + 1.5 * (t - met), 1.0))
-        q.size = 0.8 + 0.2 * hope + 1.1 * one
+            # Each looks after the other as they turn, and then the same way.
+            q.look = mix(polar(angle + math.pi * i + math.pi / 2.0, 1.0), (1.0, 0.0), ease(t, 17.2, 18.0))
+        q.size = 0.64 + 0.03 * ease(t, met - 0.2, met) + 0.72 * one
         q.waves = 0.8 + 0.4 * one
         q.rim = 1.0 - one
-        q.beat(12.6, 13.4, 14.2, much=0.14)
+        q.beat(12.6, 13.4, 14.2, much=0.12)
     her.call(s, 4.6, 5.2, strength=0.8, reach=170.0)
-    him.beat(6.6, 7.2, much=0.2)
+    him.beat(6.9, 7.5, much=0.18)
     him.call(s, 8.2, 8.8, reach=170.0)
-    her.beat(10.2, 10.8, much=0.2)
+    her.beat(10.3, 10.9, much=0.15)
     for n in range(6):
-        s.ring(t - met - 0.42 * n, (0.0, 0.0), (HIM, HER)[n % 2], 1.0, 130.0)
-    him.call(s, 17.8)
-    her.call(s, 17.8)
+        s.ring(t - met - 0.42 * n, LEFT, (HIM, HER)[n % 2], 1.0, 130.0)
+    him.call(s, 18.4, strength=0.5)
+    her.call(s, 18.4, strength=0.5)
     s.beings = [him, her]
     s.cling = 1.0 + 3.0 * one
     return s
@@ -500,38 +541,37 @@ def reunion(t, s):
 def birth(t, s):
     """Some of him and some of her."""
     out = 11.2  # when it comes loose
-    close = lambda t: keys(t, (0.0, 15.0), (4.5, 5.0), (9.5, 5.0), (11.6, 5.0), (12.8, 21.0))
+    rates = (0.0, 1.4), (6.0, 1.0), (9.0, 0.0)
+    whole = total(20.0, *rates)
+    angle = pair_turn(t, *rates) - whole
     def side(late):
-        return lambda t: polar(late + total(t, (0.0, 1.4), (6.0, 1.0), (9.0, 0.0)), close(t))
-    # Ends with him on the left and her on the right.
-    turned = total(20.0, (0.0, 1.4), (6.0, 1.0), (9.0, 0.0))
-    him, her = Being(t, HIM, side(math.pi - turned + 0.35)), Being(t, HER, side(-turned - 0.35))
+        return lambda t: plus(LEFT, polar(pair_turn(t, *rates) - whole + late, keys(t, (0.0, NEXT_TO), (4.5, 4.2), (11.4, 4.2), (12.4, NEXT_TO))))
+    him, her = Being(t, HIM, side(0.0)), Being(t, HER, side(math.pi))
     beats = (2.6, 4.2, 5.6, 6.8, 7.8, 8.6, 9.2, 9.7, 10.1, 10.5, 10.9)
-    carrying = ease(t, 2.0, 6.0) - ease(t, out, out + 0.6)
+    carrying = ease(t, 2.0, 6.0) - ease(t, out, out + 0.8)
     for i, q in enumerate((him, her)):
         q.pulse((HER, HIM)[i], 1.0, (0.0, 1.0), (3.0, -0.6), (10.0, -2.0), (out, -2.0), (out + 0.5, 1.0))
         q.phase += 0.5 * i * carrying
-        q.size = 1.0 + 0.55 * carrying
+        q.size = SHARED + 0.26 * carrying
         q.rim = 1.0 - carrying
-        q.wobble = 0.06 + 0.12 * ease(t, 6.0, 10.0) * carrying
-        q.beat(*beats, much=0.13)
-        q.eye = 1.0 - ease(t, 2.4, 3.6) + ease(t, 12.6, 13.4)
-        way = 1.0 - 2.0 * i
-        q.look = (0.35 * way, 0.95)
-    nest = (0.0, 30.0)
-    hops = moves((0.0, 0.0), (8.6, out, nest), (18.2, 18.7, (-23.0, 14.0)), (18.9, 19.4, (23.0, 14.0)), (19.6, 20.1, (0.0, -28.0)), (20.3, 20.9, nest))
-    kid = Being(t, CHILD, hops, 0.55 * ease(t, 7.6, 10.0))
-    kid.tail = mix((0.0, 6.0), hops(t - 0.2), ease(t, out, out + 0.25)) if t < out + 0.25 else None
-    kid.pinch = 0.8 * ease(t, 9.4, out) * (1.0 - ease(t, out, out + 0.25))
-    kid.wobble = 0.2 - 0.12 * ease(t, 12.0, 14.0)
+        q.wobble = 0.05 + 0.06 * ease(t, 6.0, 10.0) * carrying
+        q.beat(*beats, much=0.1)
+        q.eye = 1.0 - ease(t, 2.0, 3.0) + ease(t, 12.6, 13.4)
+        q.look = polar(angle + math.pi * i + math.pi / 2.0, 1.0) if t < 5.0 else (1.0, 0.0)
+    # It gets a panel of its own.
+    hops = moves(LEFT, (8.8, out, RIGHT), (18.0, 18.4, BACK), (18.7, 19.1, BACK_RIGHT), (19.4, 19.8, RIGHT), (20.1, 20.5, FRONT), (20.8, 21.3, RIGHT))
+    kid = Being(t, CHILD, hops, 0.6 * ease(t, 7.6, 10.0))
+    kid.tail = mix(plus(LEFT, (8.0, 0.0)), hops(t - 0.2), ease(t, out, out + 0.25)) if t < out + 0.25 else None
+    kid.pinch = 0.7 * ease(t, 9.4, out) * (1.0 - ease(t, out, out + 0.25))
+    kid.wobble = 0.16 - 0.1 * ease(t, 12.0, 14.0)
     kid.pulse(joy(CHILD), 0.7 * ease(t, out, out + 0.8), (out, 0.8), (16.0, 1.0), (19.0, 2.2))
     kid.eye = 0.0
-    kid.wake(13.6, 1.3).glance((0.0, 1.0), (14.3, (-0.7, -0.8)), (15.0, (0.7, -0.8)), (15.7, (0.0, 1.0)))
-    s.ring(t - out, nest, CHILD)
-    s.ring(t - out - 0.3, nest, WARM, 0.7)
-    kid.call(s, 16.2, strength=0.6, reach=60.0)
-    him.call(s, 17.1)
-    her.call(s, 17.1)
+    kid.wake(13.6, 1.25).glance((1.0, 0.0), (14.3, (0.0, 1.0)), (15.0, (0.0, -1.0)), (15.7, (-1.0, 0.0)))
+    s.ring(t - out, RIGHT, CHILD)
+    s.ring(t - out - 0.3, RIGHT, WARM, 0.7)
+    kid.call(s, 16.3, strength=0.6, reach=60.0)
+    him.call(s, 17.2, strength=0.5)
+    her.call(s, 17.2, strength=0.5)
     s.beings = [him, her, kid]
     s.cling = 1.0 + 2.5 * carrying
     return s
@@ -539,61 +579,68 @@ def birth(t, s):
 
 def years(t, s):
     """Around and around the world, and every time a little slower. Then one of them is grown."""
-    walked = lambda t: total(t, (0.0, 2.6), (3.0, 2.4), (11.0, 0.5), (12.5, 0.0))
-    end = walked(20.0)
-    old = ease(t, 3.0, 12.0)
-    def train(late, last):
-        # Ends with him and her side by side at the top.
+    # From panel to panel, all three at once, and every step takes longer than the one before.
+    steps, at = [], 0.5
+    for n in range(15):
+        lasts = 0.42 + 0.045 * n
+        steps.append((at, at + 0.62 * lasts))
+        at += lasts
+    old = ease(t, 2.0, 11.0)
+    def walk(ahead, home, start):
         def path(t):
-            return mix(polar(walked(t) - end + late, 45.0), last, ease(t, 11.2, 13.2))
+            gone = sum(ease(t, a, b) for a, b in steps) + ahead
+            n = int(gone)
+            here = mix(AROUND[n % 8], AROUND[(n + 1) % 8], gone - n)
+            return mix(here, home, ease(t, start, start + 1.0))
         return path
-    him, her = Being(t, HIM, train(0.95, (-10.5, 0.0))), Being(t, HER, train(0.0, (10.5, 0.0)))
-    kid = Being(t, CHILD, moves((0.0, 0.0)), keys(t, (0.0, 0.5), (11.0, 0.95)))
-    go = train(-0.95, (0.0, -34.0))
-    kid.path = lambda t: mix(go(t), (8.0, -AWAY), ease(t, 16.6, 18.4))
+    him, her = Being(t, HIM, walk(2, plus(LEFT, ONE), at + 0.2)), Being(t, HER, walk(1, plus(LEFT, OTHER), at + 0.4))
+    kid = Being(t, CHILD, moves(LEFT), keys(t, (0.0, 0.4), (at, 0.64), (at + 1.6, 0.92)))
+    go = walk(0, RIGHT, at + 0.6)
+    kid.path = lambda t: mix(go(t), (50.0, -AWAY), ease(t, 17.0, 18.4))
     for i, q in enumerate((him, her)):
-        q.size = 1.0 - 0.14 * old
+        q.size = SHARED - 0.02 * old
         q.light = 1.0 - 0.25 * old
         q.pulse((HER, HIM)[i], 1.0, (0.0, 1.4), (12.0, 0.5))
-        q.glance((0.0, -1.0))
-        q.lead = 0.24
+        q.glance((1.0, 0.0))
+        q.lead = 0.2
     kid.pulse(joy(CHILD), 0.7, (0.0, 1.8), (14.0, 1.0))
-    kid.glance((0.0, 1.0), (16.0, (0.0, -1.0)))
-    kid.call(s, 14.0, 14.6)
-    him.call(s, 15.5, strength=0.8)
-    her.call(s, 15.5, strength=0.8)
+    kid.glance((-1.0, 0.0), (16.4, (0.5, -0.87)))
+    kid.lead = 0.2
+    kid.call(s, 14.4, 15.0)
+    him.call(s, 15.8, strength=0.5)
+    her.call(s, 15.8, strength=0.5)
     s.beings = [him, her, kid]
     return s
 
 
 def goodbye(t, s):
     """She says it one more time."""
-    here = (10.5, 0.0)
-    him, her = Being(t, HIM, still(-10.5, 0.0), 0.86), Being(t, HER, still(*here), 0.86)
+    here, there = plus(LEFT, OTHER), plus(LEFT, ONE)
+    him, her = Being(t, HIM, still(*there), SHARED - 0.02), Being(t, HER, still(*here), SHARED - 0.02)
     weak = ease(t, 1.5, 7.0)
     gone = 17.0
     him.light = 0.75 - 0.3 * ease(t, gone, gone + 3.0)
-    him.pulse(mix(HER, SORROW, 0.0), 1.0, (0.0, 0.5), (6.0, 0.3), (gone, 0.0), (gone + 2.0, -0.35))
+    him.pulse(HER, 1.0, (0.0, 0.5), (6.0, 0.3), (gone, 0.0), (gone + 2.0, -0.35))
     her.light = 0.75 - 0.4 * weak + 0.4 * bump(t, 9.6, 1.2) - 0.1 * ease(t, 13.0, 15.5)
     her.pulse(HIM, 1.0 - 0.6 * ease(t, 11.0, 15.0), (0.0, 0.5), (7.0, 0.15), (15.0, 0.0))
-    her.beat(0.8, 1.9, 3.3, 5.0, 7.0, 12.4, 15.2, much=0.14)
+    her.beat(0.8, 1.9, 3.3, 5.0, 7.0, 12.4, 15.2, much=0.12)
     # Two calls, no further than him. He answers.
-    her.call(s, 9.2, 10.0, strength=0.6, reach=32.0)
-    him.call(s, 11.2, 11.9, strength=0.7, reach=45.0)
-    her.eye = keys(t, (2.0, 1.0), (5.5, 0.35), (8.0, 0.35), (8.8, 1.0), (13.6, 1.0), (15.4, 0.0))
-    her.look = mix((-0.1, 1.0), (-0.55, 0.9), ease(t, 8.0, 9.0))
-    him.look = mix((0.2, 1.0), (0.5, 0.95), ease(t, 8.0, 9.0))
+    her.call(s, 9.2, 10.0, strength=0.5, reach=32.0)
+    him.call(s, 11.2, 11.9, strength=0.5, reach=45.0)
+    her.eye = keys(t, (2.0, 1.0), (5.5, 0.45), (8.0, 0.45), (8.8, 1.0), (13.6, 1.0), (15.4, 0.0))
+    # Their eyes touch, like the first time.
+    touch = ease(t, 8.0, 9.0)
+    her.look = mix((1.0, 0.0), (0.9, -0.36), touch)
+    him.look = mix((1.0, 0.0), (0.9, 0.36), touch)
     # She comes apart. One drop goes to him.
     apart = ease(t, gone, gone + 2.4)
     her.size *= math.sqrt(1.0 - apart)
-    her.wobble += 0.2 * ease(t, gone - 1.0, gone + 1.0)
-    dim = mix((0.0, 0.0, 0.0), HER, 0.9)
-    scatter(t, s, here, dim, 15, gone, 0.15)
-    late = ease(t, 19.6, 21.8)
+    her.wobble += 0.15 * ease(t, gone - 1.0, gone + 1.0)
+    scatter(t, s, here, mix((0.0, 0.0, 0.0), HER, 0.9), 15, gone, 0.15)
     if 19.4 < t < 21.8:
-        s.drop(mix(here, (-10.5, 0.0), late), 4.2 * ease(t, 19.4, 19.7), HER)
-    him.beat(21.8, much=0.25)
-    him.glance(him.look, (gone + 0.4, (0.9, 0.4)), (22.4, (0.9, -0.3)))
+        s.drop(mix(here, there, ease(t, 19.6, 21.8)), 4.2 * ease(t, 19.4, 19.7), HER)
+    him.beat(21.8, much=0.2)
+    him.glance(him.look, (gone + 0.4, (0.5, 0.87)))
     if apart >= 1.0:
         her.light = her.eye = her.size = 0.0
     s.beings = [him, her]
@@ -603,31 +650,31 @@ def goodbye(t, s):
 
 def grief(t, s):
     """He holds the place where she was."""
-    here = (10.5, 0.0)
-    him = Being(t, HIM, moves((-10.5, 0.0), (2.0, 4.6, here)), 0.8)
+    him = Being(t, HIM, moves(plus(LEFT, ONE), (2.0, 4.6, LEFT)), 0.7)
     holding = ease(t, 3.4, 5.6) - ease(t, 13.4, 15.0)
-    him.size = 0.8 + 0.75 * holding
-    him.hole = 11.0 * holding
+    him.size = 0.7 + 0.7 * holding
+    him.hole = 9.8 * holding
+    him.wobble = 0.06 - 0.04 * holding
     warm = ease(t, 13.0, 15.0)
     him.light = 0.45 + 0.25 * warm
     him.pulse(mix(SORROW, HER, warm), 1.0, (0.0, -0.35), (12.0, -0.25), (14.0, 0.4), (20.0, 0.7))
-    him.eye = 0.8 - 0.8 * ease(t, 4.0, 5.4)
-    him.glance((0.9, -0.3))
+    him.eye = 0.8 - 0.8 * ease(t, 3.4, 4.4)
+    him.glance((0.5, 0.87))
     # He calls her the way she called him. Nothing. Then he feels her, in there with him.
-    him.beat(9.0, 9.7, much=0.08)
-    s.ring(t - 9.0, here, HIM, 0.6, 120.0)
-    s.ring(t - 9.7, here, HIM, 0.45, 100.0)
-    weep(t, s, (24.0, 0.0), 5.4, 8.4)
-    weep(t, s, (0.0, -8.0), 5.8, 8.8)
+    him.beat(9.0, 9.7, much=0.06)
+    s.ring(t - 9.0, LEFT, HIM, 0.6, 120.0)
+    s.ring(t - 9.7, LEFT, HIM, 0.45, 100.0)
+    weep(t, s, plus(LEFT, (-9.0, 9.0)), 5.4, 8.4)
+    weep(t, s, plus(LEFT, (-9.0, -9.0)), 5.8, 8.8)
     him.beat(15.0, 15.8, 16.8, much=0.18)
     # Two calls, from past the edge of the world.
     for at in (17.0, 17.6):
-        s.ring(t - at, (8.0, -88.0), CHILD)
-        him.beat(at + 1.6, much=0.18)
-    him.wake(18.6)
-    him.light += 0.25 * ease(t, 18.6, 19.0)
+        s.ring(t - at, (20.0, -88.0), CHILD)
+        him.beat(at + 1.7, much=0.18)
+    him.wake(18.7)
+    him.light += 0.25 * ease(t, 18.7, 19.1)
     if t > 18.0:
-        him.glance((0.0, -1.0))
+        him.glance((0.5, -0.87))
     s.beings = [him]
     s.cling = 1.6
     return s
@@ -635,15 +682,14 @@ def grief(t, s):
 
 def onward(t, s):
     """What came together goes its own way again. And somebody calls."""
-    top = (0.0, 0.0)
-    him = Being(t, HIM, still(*top), 0.8)
-    kid = Being(t, CHILD, moves((8.0, -AWAY), (0.5, 1.5, (20.0, -48.0)), (1.8, 2.7, (0.0, -25.0)), (5.2, 6.6, top), (16.4, 17.6, (0.0, -14.0))), 1.0)
+    him = Being(t, HIM, still(*LEFT), 0.7)
+    kid = Being(t, CHILD, moves((50.0, -AWAY), (0.5, 1.3, FRONT_RIGHT), (1.8, 2.4, RIGHT), (5.2, 6.4, LEFT)), 0.92)
     gone = 11.0
-    hug = ease(t, 5.6, 7.0) - ease(t, 14.6, 16.2)
+    hug = ease(t, 5.4, 6.4) - ease(t, 14.6, 16.2)
     him.light = 0.7 + 0.3 * ease(t, 6.6, 9.0)
     him.pulse(HER, 1.0, (0.0, 0.4), (7.0, 0.6), (gone, 0.3))
-    him.glance((0.0, -1.0))
-    him.eye = keys(t, (4.6, 1.0), (6.0, 0.0))
+    him.glance((0.5, -0.87), (2.4, (1.0, 0.0)))
+    him.eye = keys(t, (5.0, 1.0), (5.9, 0.0))
     apart = ease(t, gone, gone + 2.4)
     him.size *= math.sqrt(1.0 - apart)
     him.beat(7.6, 8.8, 10.2, much=0.14)
@@ -651,13 +697,14 @@ def onward(t, s):
         him.light = him.eye = him.size = 0.0
     kid.call(s, 3.4, 4.0)
     him.call(s, 4.6, strength=0.6)
-    kid.size *= 1.0 + 0.65 * hug
-    kid.hole = 12.0 * hug
+    kid.size *= 1.0 + 0.5 * hug
+    kid.hole = 9.8 * hug
+    kid.wobble = 0.06 - 0.04 * hug
     low = ease(t, 12.0, 14.0) - ease(t, 24.2, 24.6)
     kid.light = 1.0 - 0.45 * low
     kid.pulse(mix(joy(CHILD), SORROW, low), 0.7 + 0.2 * low, (3.0, 1.0), (8.0, 0.4), (12.5, -0.35), (23.0, -0.3), (24.6, 1.4))
-    kid.glance((0.0, 1.0), (17.4, (-0.8, 0.7)), (18.8, (0.8, 0.7)), (20.0, (0.0, 1.0)), (24.4, (0.0, 1.05)))
-    kid.eye = 1.0 - ease(t, 5.4, 6.4) + 0.8 * ease(t, 16.6, 17.4)
+    kid.glance((-1.0, 0.0), (16.0, (-0.5, 0.87)), (18.0, (-0.5, -0.87)), (19.2, (1.0, 0.0)), (20.4, (0.0, 1.0)))
+    kid.eye = 1.0 - ease(t, 5.0, 5.8) + 0.8 * ease(t, 16.4, 17.2)
     # He goes, and she's there. They leave together.
     for n, (color, lag) in enumerate(((HIM, 0.0), (HER, 0.35))):
         for i in range(10):
@@ -665,12 +712,12 @@ def onward(t, s):
             if age > 0.0:
                 far = 24.0 * ease(age, 0.0, 1.0) + 3.0 * age + 0.75 * age * age
                 turn = 0.628 * i + 0.314 * n + 0.75 * age
-                s.drop(polar(turn, far), 3.6 * ease(age, 0.0, 0.4), color)
+                s.drop(plus(mix(LEFT, (0.0, 0.0), ease(age, 0.0, 5.0)), polar(turn, far)), 3.6 * ease(age, 0.0, 0.4), color)
     # One call into the dark. And one back, in a color nobody has seen before.
     kid.call(s, 21.4, strength=0.8)
     for at in (22.8, 23.4):
-        s.ring(t - at, (0.0, 88.0), STRANGER)
-        kid.beat(at + 1.75, much=0.25)
+        s.ring(t - at, (LEFT[0], 88.0), STRANGER)
+        kid.beat(at + 1.7, much=0.15)
     kid.wake(24.5, 1.15)
     s.beings = [him, kid]
     s.cling = 1.4
