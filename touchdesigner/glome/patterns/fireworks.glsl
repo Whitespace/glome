@@ -378,72 +378,80 @@ vec3 fireworks(vec3 direction) {
 	return color;
 }
 
-/**
- * Inside the wormhole: a tube of radius 1 around you, running from the mouth at `middle` to the floor behind you.
- * Speed grows by the same factor every second, so it never stops feeling like acceleration.
- */
-vec3 tunnel(vec3 direction, vec3 middle, vec3 side, vec3 above, float t) {
-	const float RATE = 0.42;
-	float speed = 0.55 * exp(RATE * t); // tube radii per second
-	float travelled = speed / RATE;
-	float rush = smoothstep(2.0, 9.5, t);
+/** Three repeatable random numbers from 0 to 1 for a cell of a grid (PCG 3D). */
+vec3 random3(ivec3 cell) {
+	uvec3 v = uvec3(cell + 4096) * 1664525u + 1013904223u;
+	v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+	v ^= v >> 16u;
+	v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+	return vec3(v) / 4294967295.0;
+}
 
-	// The tube bends: the far end wanders while the walls beside you stay put.
-	vec2 bend = 0.32 * smoothstep(1.5, 4.0, t) * smoothstep(10.0, 8.5, t) * vec2(sin(1.1 * t), 0.7 * sin(1.7 * t + 1.0));
-	bend *= smoothstep(1.7, 0.0, geodesic(direction, middle));
-	vec3 ahead = normalize(middle + bend.x * side + bend.y * above);
+/** Which cell of a 3D Voronoi grid a point is in, and how far it is from the nearest face. */
+ivec3 voronoiCell(vec3 point, out float face) {
+	ivec3 base = ivec3(floor(point));
+	vec3 within = fract(point);
+	float best = 1e3;
+	ivec3 owner = ivec3(0);
+	vec3 center = vec3(0.0);
+	for (int n = 0; n < 27; n++) {
+		ivec3 step = ivec3(n % 3, n / 3 % 3, n / 9) - 1;
+		vec3 to = vec3(step) + 0.1 + 0.8 * random3(base + step) - within;
+		float d = dot(to, to);
+		if (d < best) {
+			best = d;
+			owner = step;
+			center = to;
+		}
+	}
+	face = 1e3;
+	for (int n = 0; n < 125; n++) {
+		ivec3 step = owner + ivec3(n % 5, n / 5 % 5, n / 25) - 2;
+		if (step == owner)
+			continue;
+		vec3 to = vec3(step) + 0.1 + 0.8 * random3(base + step) - within;
+		face = min(face, dot(0.5 * (center + to), normalize(to - center)));
+	}
+	return base + owner;
+}
+
+/**
+ * Inside the wormhole. Space is packed with solid cells of light, dark where their faces meet, and the dome is a
+ * curved slice through them. Only the slice is ever lit, but flying it through the cells shows how they are built.
+ *
+ * What gives the speed is how fast faces cross the dome. That can only go so far before it is just flicker, so the
+ * cells also grow longer in the direction of travel, and the last of the acceleration comes from that.
+ */
+vec3 hyperspace(vec3 direction, vec3 middle, vec3 side, vec3 above, float t) {
+	const float RATE = 0.19;
+	float travelled = 0.45 * exp(RATE * t) / RATE; // in cells: about half of one a second at first, three at the end
+	float longer = exp(0.13 * t);
+
+	// Steer gently, as if following a bend.
+	float steer = smoothstep(1.5, 4.0, t) * smoothstep(10.0, 8.0, t);
+	vec3 ahead = normalize(middle + steer * (0.35 * sin(0.9 * t) * side + 0.22 * sin(1.3 * t + 1.0) * above));
 	side = normalize(side - ahead * dot(side, ahead));
 	above = cross(side, ahead);
 
+	const float RADIUS = 1.5; // of the dome, in cells
+	vec3 point = RADIUS * vec3(dot(direction, side), dot(direction, above), dot(direction, ahead) / longer);
+	float face;
+	ivec3 cell = voronoiCell(point + vec3(3.5, 7.5, travelled), face);
+	vec3 chance = random3(cell + 991);
+
+	// Some cells are shadow, some are bright, and most are in between.
+	float level = chance.x < 0.25 ? 0.0 : mix(0.03, 0.26, chance.y * chance.y);
+	float wall = smoothstep(0.045, 0.12, face);
+	float rush = smoothstep(2.0, 9.5, t);
+	float warm = clamp(1.4 * chance.z - 0.6 + 0.4 * rush, 0.0, 1.0);
+	vec3 color = mix(vec3(0.0, 0.12, 1.0), vec3(0.45, 0.0, 1.0), smoothstep(0.0, 0.4, warm));
+	color = mix(color, vec3(1.0, 0.04, 0.3), smoothstep(0.4, 0.9, warm));
+
+	// The light at the end takes over the whole sky, still broken up by the faces.
 	float away = geodesic(direction, ahead);
-	float across = max(sin(away), 0.02);
-	float depth = cos(away) / across; // along the tube, positive ahead
-	float around = atan(dot(direction, above), dot(direction, side)) + 0.25 * t + 0.02 * t * t + 0.12 * min(depth, 8.0);
-	float haze = exp(-0.22 * max(depth, 0.0));
-
-	// Glowing walls. The clouds stretch along the tube as it speeds up.
-	float stretch = 0.6 * exp(-0.5 * RATE * t);
-	float flow = depth * stretch + 0.66 * exp(0.5 * RATE * t) / RATE;
-	vec2 rim = vec2(cos(around), sin(around));
-	float cloud = TDSimplexNoise(vec3(1.3 * rim, flow));
-	float thread = 1.0 - abs(TDSimplexNoise(vec3(2.6 * rim + 7.0, 1.4 * flow)));
-	float tint = TDSimplexNoise(vec3(0.8 * rim - 5.0, 0.5 * flow + 20.0));
-	vec3 wall = mix(vec3(0.01, 0.09, 1.0), vec3(0.45, 0.0, 1.0), smoothstep(-0.4, 0.5, tint));
-	wall = mix(wall, vec3(1.0, 0.02, 0.35), 0.8 * rush * smoothstep(0.1, 0.8, tint));
-	float glow = 0.10 * smoothstep(-0.3, 0.9, cloud) + 0.22 * pow(thread, 7.0);
-	vec3 color = wall * glow * haze * smoothstep(0.6, 3.0, t) * (1.0 + 0.3 * rush);
-
-	// Stars, drawn out into lines by the speed.
-	const float LANES = 44.0;
-	const float CELL = 5.0;
-	float lane = around / (2.0 * SPHERE_PI) * LANES;
-	float which = floor(lane);
-	uint row = uint(int(mod(which, LANES)));
-	float along = depth + travelled;
-	float trail = 0.12 + 0.11 * speed;
-	for (int i = 0; i < 2; i++) {
-		// The line reaches ahead from its star, so it may have started in the cell behind.
-		float cell = floor(along / CELL) - float(i);
-		uint seed = 900001u + row * 4099u + uint(int(cell) + 64) * 16u;
-		float gap = along - (cell + random(seed)) * CELL;
-		if (gap < 0.0 || gap > trail)
-			continue;
-		float aside = abs(lane - which - mix(0.25, 0.75, random(seed + 1u))) / LANES * 2.0 * SPHERE_PI * across;
-		float line = soften(aside / (radians(1.7) * mix(0.5, 1.0, across)));
-		float fade = smoothstep(0.0, 0.12 * trail, gap) * pow(1.0 - gap / trail, 0.7);
-		vec3 hot = mix(vec3(1.0), wall, 0.75 * random(seed + 2u));
-		color += hot * line * fade * exp(-0.12 * max(depth, 0.0)) * mix(0.35, 1.3, rush) * mix(0.4, 1.0, random(seed + 3u));
-	}
-
-	// Rings of light rush past. They come often enough to pull you along, and melt away before they turn into a flicker.
-	float ring = mod(along, 9.0);
-	float thick = 0.1 + 0.012 * speed;
-	color += mix(wall, vec3(0.3, 0.7, 1.0), 0.6) * 0.3 * exp(-pow(min(ring, 9.0 - ring) / thick, 2.0)) * haze * smoothstep(1.5, 3.0, t) * (1.0 - rush);
-
-	// The light at the end, which finally takes over the whole sky.
-	float reach = 0.09 + 0.05 * rush + 2.6 * pow(clamp((t - 8.0) / 2.0, 0.0, 1.0), 5.0);
-	color += mix(vec3(0.35, 0.6, 1.0), vec3(1.0), rush) * (0.4 + 1.2 * rush) * exp(-pow(away / reach, 2.0));
-	return color;
+	float reach = 0.12 + 0.1 * rush + 2.6 * pow(clamp((t - 8.0) / 2.0, 0.0, 1.0), 5.0);
+	vec3 light = mix(vec3(0.3, 0.55, 1.0), vec3(1.0), rush) * (0.25 + 1.2 * rush) * exp(-pow(away / reach, 2.0));
+	return (color * level * (1.0 + 0.4 * rush) + light) * wall;
 }
 
 /** A shot that tears the sky open. Everything is pulled in, you included, and then it never happened. */
@@ -471,28 +479,37 @@ vec3 wormhole(vec3 direction) {
 	}
 
 	float t = uWormhole - WORMHOLE_CLIMB;
-	// The mouth springs open, hangs there, then swallows the sky.
-	float gulp = max(0.0, t - 0.9) / 0.75;
-	float mouth = radians(13.0) * (1.0 - exp(-5.0 * t)) + 3.3 * gulp * gulp * gulp;
 	float turning = atan(heading.y, heading.x);
-	mouth *= 1.0 + 0.12 * exp(-2.0 * gulp) * sin(3.0 * turning + 9.0 * t) * smoothstep(0.0, 0.3, t);
+
+	// Arms of the other side grow out of the burst. They widen as they come towards you, reach past you, and close.
+	const float ARMS = 4.0;
+	float tip = 0.12 + 3.6 * pow(t / 1.6, 2.2);
+	float spread = 0.5 + 0.7 * smoothstep(0.9, 1.75, t);
+	float taper = 1.0 - smoothstep(0.35, 1.0, away / tip);
+	float curl = 1.1 * log(away + 0.12) - 1.6 * t;
+	float aside = abs(fract((turning + curl) / (2.0 * SPHERE_PI) * ARMS) - 0.5) * 2.0; // 0 along the middle of an arm, 1 half way to the next
+	float beyond = (aside - spread * sqrt(taper)) * SPHERE_PI / ARMS * max(sin(away), 0.0);
+	if (taper <= 0.0)
+		beyond = max(beyond, away - tip);
+	// They all come out of one hole.
+	beyond = min(beyond, away - radians(9.0) * (1.0 - exp(-6.0 * t)));
 
 	vec3 color = vec3(0.0);
-	if (away < mouth) {
-		color = tunnel(direction, middle, side, above, t);
-	} else if (mouth < SPHERE_PI) {
-		// The sky outside winds up and drains into it.
+	if (beyond < 0.0 || t > 2.0) {
+		color = hyperspace(direction, middle, side, above, t);
+	} else {
+		// The rest of the sky is dragged in.
 		float pull = smoothstep(0.1, 1.5, t);
 		float from = away * (1.0 + 2.5 * pull * pull) + 0.5 * pull;
-		float wound = turning + 2.5 * pull / (0.3 + away);
+		float wound = turning + 0.8 * pull / (0.3 + away);
 		if (from < SPHERE_PI)
 			color = fireworks(middle * cos(from) + (side * cos(wound) + above * sin(wound)) * sin(from));
-		// Threads of light spiral in after it.
-		float arms = pow(0.5 + 0.5 * sin(5.0 * turning + 9.0 * log(away) + 14.0 * t), 6.0);
-		color += vec3(0.25, 0.15, 1.0) * 0.6 * arms * smoothstep(0.1, 0.6, t) * exp(-(away - mouth) / (0.12 + 0.5 * pull));
 	}
-	float edge = (away - mouth) / (radians(2.5) + 0.12 * min(gulp, 1.5));
-	color += vec3(0.5, 0.6, 1.0) * 1.5 * exp(-edge * edge) * smoothstep(0.0, 0.1, t);
+	if (t < 2.0) {
+		// The arms arrive as solid light, brightest at the edges, which then clears to show what is inside.
+		float edge = beyond > 0.0 ? beyond / radians(2.0) : beyond / mix(0.7, 0.12, smoothstep(0.7, 1.5, t));
+		color += vec3(0.25, 0.3, 1.0) * exp(-edge * edge) * smoothstep(0.0, 0.1, t) * smoothstep(1.9, 1.3, t);
+	}
 	return color + vec3(8.0) * exp(-t / 0.04) * exp(-pow(away / 0.12, 2.0));
 }
 
