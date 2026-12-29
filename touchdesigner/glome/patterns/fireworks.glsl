@@ -9,7 +9,7 @@ uniform float uPasses;  // how many PERIODs have gone by
 uniform float uCount;   // how many fireworks are in the air at once
 uniform float uSize;    // how far a burst spreads from its middle, in radians
 uniform float uType;    // 0 for a mix, otherwise only one of the types below
-uniform float uSparkle; // how much the fireworks that glitter do so, from 0 to 1
+uniform float uSparkle; // how white and bright the sparkling ones get, from 0 to 1
 
 #include "../../sphere_glsl"
 #include "../../random_glsl"
@@ -22,7 +22,7 @@ const float SPARK = radians(0.75);
 const float GOLDEN_ANGLE = 2.39996323;
 const vec3 GOLD = vec3(1.0, 0.5, 0.1);
 
-const int CLASSIC = 1;
+const int CLASSIC = 1;   // one color, sparkling, or changing color
 const int WATERFALL = 2; // gold, falling a long way and carried off by the wind
 const int WHIZZING = 3;  // stars that catch light and tear about under their own power
 const int POPPING = 4;   // every star bursts again
@@ -116,6 +116,20 @@ vec2 toShape(int shape, vec2 point) {
 	return vec2(abs(length(point) - 0.5), near);
 }
 
+/** How far a star has changed color, `gone` through its life. `place` is 0 in the middle of the burst and 1 at the edge. */
+float ramp(int kind, float gone, float place) {
+	if (kind == 0) // all the way through
+		return gone;
+	if (kind == 1) // a late snap
+		return smoothstep(0.5, 0.56, gone);
+	if (kind == 2) // an early flip
+		return smoothstep(0.12, 0.25, gone);
+	if (kind == 3) // there and back
+		return smoothstep(0.15, 0.35, gone) * (1.0 - smoothstep(0.5, 0.7, gone));
+	// a wave from the edge to the middle
+	return smoothstep(0.0, 0.1, gone - mix(0.65, 0.15, place));
+}
+
 /** Where the shot is on its arc: 0 at launch, 1 at the top, 2 back at the horizon. */
 vec2 arc(float drift, float height, float progress) {
 	return vec2(drift * progress, height * progress * (2.0 - progress));
@@ -194,8 +208,12 @@ vec3 firework(vec3 direction, uint seed, float age) {
 	if (away > size * 1.6 + 0.8)
 		return vec3(0.0);
 
-	// One in ten glitters. The rest just fade, which is plenty against a dark sky.
-	bool glitters = random(seed + 11u) < 0.1;
+	// Most classics keep their color: a simple fade is plenty against a dark sky.
+	float look = random(seed + 19u);
+	bool sparkles = type == CLASSIC && look >= 0.6 && look < 0.8;
+	bool changes = type == CLASSIC && look >= 0.8;
+	int ramping = int(random(seed + 20u) * 5.0);
+	bool glitters = type == WATERFALL && random(seed + 11u) < 0.1;
 	float hue = random(seed + 8u);
 	vec3 color = type == WATERFALL ? GOLD : TDHSVToRGB(vec3(hue, 0.95, 1.0));
 	vec3 later = type == WATERFALL ? GOLD : TDHSVToRGB(vec3(fract(hue + mix(0.15, 0.5, random(seed + 9u))), 0.95, 1.0));
@@ -315,7 +333,16 @@ vec3 firework(vec3 direction, uint seed, float age) {
 		}
 
 		float level = 1.1 * left * left;
-		vec3 glow = mix(later, color, smoothstep(0.2, 0.7, left));
+		vec3 glow = color;
+		if (changes)
+			glow = mix(color, later, ramp(ramping, 1.0 - left, sqrt(1.0 - z * z)));
+		if (sparkles) {
+			// Each star flips between white and its color, in its own time.
+			float beat = sin(2.0 * SPHERE_PI * (mix(3.5, 6.5, random(one + 9u)) * t + random(one + 10u)));
+			float white = smoothstep(-0.2, 0.2, beat) * smoothstep(0.1, 0.4, t);
+			glow = mix(color, vec3(1.0), white * min(1.0, 2.0 * uSparkle));
+			level *= 1.0 + 3.0 * uSparkle * white;
+		}
 
 		// Lighter stars are carried further.
 		vec2 pull = fall + wind * mix(0.6, 1.4, random(one + 6u));
