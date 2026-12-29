@@ -7,7 +7,7 @@
 uniform float uPasses;  // how many PERIODs have gone by
 uniform float uCount;   // how many fireworks are in the air at once
 uniform float uSize;    // how far a burst spreads from its middle, in radians
-uniform float uSparkle; // 0 for steady stars, 1 for plenty of glitter
+uniform float uSparkle; // how much the fireworks that glitter do so, from 0 to 1
 
 #include "../../sphere_glsl"
 #include "../../random_glsl"
@@ -74,6 +74,8 @@ vec3 firework(vec3 direction, uint seed, float age) {
 
 	// One in four is a willow: gold, slow to fade and falling a long way.
 	bool willow = random(seed + 7u) < 0.25;
+	// One in ten glitters. The rest just fade, which is plenty against a dark sky.
+	bool glitters = random(seed + 11u) < 0.1;
 	float hue = random(seed + 8u);
 	vec3 color = willow ? GOLD : TDHSVToRGB(vec3(hue, 0.95, 1.0));
 	vec3 later = willow ? GOLD : TDHSVToRGB(vec3(fract(hue + mix(0.15, 0.5, random(seed + 9u))), 0.95, 1.0));
@@ -107,7 +109,10 @@ vec3 firework(vec3 direction, uint seed, float age) {
 		vec3 glow = mix(mix(later, color, smoothstep(0.2, 0.7, left)), vec3(1.0), hot);
 		total += glow * (1.1 * left * left + 2.0 * hot) * streak(point, head, flight(thrown, gravity, max(0.0, t - trail)), STAR);
 
-		// Glitter: single stars flash white for a moment, more and more as the burst dies.
+		if (!glitters)
+			continue;
+
+		// Single stars flash white for a moment, more and more as the burst dies.
 		uint tick = uint(t * 20.0);
 		float chance = uSparkle * 0.5 * smoothstep(0.3, 1.3, t);
 		if (random(star + 2u + tick * 7919u) < chance)
