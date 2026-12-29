@@ -27,22 +27,6 @@ out vec4 fragColor;
 // them, through the corners where three panels meet.
 const float FROM_TOP = radians(28.0);
 
-// Where it crosses a seam, in degrees around from the front. Nothing lights up there, so it hurries across.
-const float SEAMS[4] = float[](38.5, 141.5, 218.5, 321.5);
-const float HURRY = 12.0;    // degrees to hurry through at each seam
-const float HURRIED = 0.004; // about how long that takes, in laps
-
-/** How far around the circle the center is, in radians. */
-float drifted(float lap) {
-	float steady = 360.0 - 4.0 * HURRY;
-	float turn = steady * lap;
-	for (int i = 0; i < 4; i++) {
-		float crossing = (SEAMS[i] - HURRY * (float(i) + 0.5)) / steady;
-		turn += HURRY * (0.5 + 0.5 * tanh((lap - crossing) / HURRIED));
-	}
-	return radians(turn);
-}
-
 vec3 paint(int i) {
 	i = ((i % 3) + 3) % 3;
 	return i == 0 ? uColor1 : i == 1 ? uColor2 : uColor3;
@@ -58,7 +42,7 @@ vec3 beatColor(int beat, int doubling, float doubled) {
 }
 
 void main() {
-	float turn = drifted(uLap);
+	float turn = uLap * 2.0 * SPHERE_PI;
 	vec3 center = vec3(sin(FROM_TOP) * sin(turn), cos(FROM_TOP), -sin(FROM_TOP) * cos(turn));
 	float away = geodesic(sphereDirection(vUV.st), center);
 
