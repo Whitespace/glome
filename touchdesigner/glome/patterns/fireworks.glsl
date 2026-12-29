@@ -10,6 +10,7 @@ uniform float uCount;   // how many fireworks are in the air at once
 uniform float uSize;    // how far a burst spreads from its middle, in radians
 uniform float uType;    // 0 for a mix, otherwise only one of the types below
 uniform float uSparkle; // how white and bright the sparkling ones get, from 0 to 1
+uniform float uWormhole; // seconds since the wormhole's shot was launched, or below 0 when there isn't one
 
 #include "../../sphere_glsl"
 #include "../../random_glsl"
@@ -27,6 +28,10 @@ const int WATERFALL = 2; // gold, falling a long way and carried off by the wind
 const int WHIZZING = 3;  // stars that catch light and tear about under their own power
 const int POPPING = 4;   // every star bursts again
 const int SHAPE = 5;     // a heart, a smile or a planet
+// 6 is a mix with a wormhole every few seconds.
+
+const float WORMHOLE_CLIMB = 1.6; // seconds from launch to burst. speed_wormhole and const_rate know these two as well.
+const float WORMHOLE_TRIP = 10.0; // seconds from the burst until it is all over
 
 // Shapes only burst where they can be read: nothing cut off, and corners on LEDs instead of in the gaps between
 // panels. These were found by trying the whole dome against the LED positions. Each is the elevation, the turn, the
@@ -145,7 +150,7 @@ vec3 firework(vec3 direction, uint seed, float age) {
 	int scale = pick < 0.4 ? 0 : pick < 0.8 ? 1 : 2;
 
 	float choice = random(seed + 16u);
-	int type = uType > 0.5 ? int(uType) : choice < 0.4 ? CLASSIC : choice < 0.62 ? WATERFALL : choice < 0.76 ? WHIZZING : choice < 0.9 ? POPPING : SHAPE;
+	int type = uType > 0.5 && uType < 5.5 ? int(uType) : choice < 0.4 ? CLASSIC : choice < 0.62 ? WATERFALL : choice < 0.76 ? WHIZZING : choice < 0.9 ? POPPING : SHAPE;
 	int shape = int(random(seed + 17u) * 3.0);
 	vec4 spot = vec4(0.0);
 	if (type == SHAPE) {
@@ -362,13 +367,137 @@ vec3 firework(vec3 direction, uint seed, float age) {
 	return total;
 }
 
-void main() {
-	vec3 direction = sphereDirection(vUV.st);
+/** Everything in the sky except the wormhole. */
+vec3 fireworks(vec3 direction) {
 	vec3 color = vec3(0.0);
 	int count = int(uCount);
 	for (int i = 0; i < count; i++) {
 		float passes = uPasses + float(i) / float(count);
 		color += firework(direction, uint(passes) * 131072u + uint(i) * 8192u, fract(passes) * PERIOD);
 	}
-	fragColor = TDOutputSwizzle(vec4(color, 1.0));
+	return color;
+}
+
+/**
+ * Inside the wormhole: a tube of radius 1 around you, running from the mouth at `middle` to the floor behind you.
+ * Speed grows by the same factor every second, so it never stops feeling like acceleration.
+ */
+vec3 tunnel(vec3 direction, vec3 middle, vec3 side, vec3 above, float t) {
+	const float RATE = 0.42;
+	float speed = 0.55 * exp(RATE * t); // tube radii per second
+	float travelled = speed / RATE;
+	float rush = smoothstep(2.0, 9.5, t);
+
+	// The tube bends: the far end wanders while the walls beside you stay put.
+	vec2 bend = 0.32 * smoothstep(1.5, 4.0, t) * smoothstep(10.0, 8.5, t) * vec2(sin(1.1 * t), 0.7 * sin(1.7 * t + 1.0));
+	bend *= smoothstep(1.7, 0.0, geodesic(direction, middle));
+	vec3 ahead = normalize(middle + bend.x * side + bend.y * above);
+	side = normalize(side - ahead * dot(side, ahead));
+	above = cross(side, ahead);
+
+	float away = geodesic(direction, ahead);
+	float across = max(sin(away), 0.02);
+	float depth = cos(away) / across; // along the tube, positive ahead
+	float around = atan(dot(direction, above), dot(direction, side)) + 0.25 * t + 0.02 * t * t + 0.12 * min(depth, 8.0);
+	float haze = exp(-0.22 * max(depth, 0.0));
+
+	// Glowing walls. The clouds stretch along the tube as it speeds up.
+	float stretch = 0.6 * exp(-0.5 * RATE * t);
+	float flow = depth * stretch + 0.66 * exp(0.5 * RATE * t) / RATE;
+	vec2 rim = vec2(cos(around), sin(around));
+	float cloud = TDSimplexNoise(vec3(1.3 * rim, flow));
+	float thread = 1.0 - abs(TDSimplexNoise(vec3(2.6 * rim + 7.0, 1.4 * flow)));
+	float tint = TDSimplexNoise(vec3(0.8 * rim - 5.0, 0.5 * flow + 20.0));
+	vec3 wall = mix(vec3(0.01, 0.09, 1.0), vec3(0.45, 0.0, 1.0), smoothstep(-0.4, 0.5, tint));
+	wall = mix(wall, vec3(1.0, 0.02, 0.35), 0.8 * rush * smoothstep(0.1, 0.8, tint));
+	float glow = 0.10 * smoothstep(-0.3, 0.9, cloud) + 0.22 * pow(thread, 7.0);
+	vec3 color = wall * glow * haze * smoothstep(0.6, 3.0, t) * (1.0 + 0.3 * rush);
+
+	// Stars, drawn out into lines by the speed.
+	const float LANES = 44.0;
+	const float CELL = 5.0;
+	float lane = around / (2.0 * SPHERE_PI) * LANES;
+	float which = floor(lane);
+	uint row = uint(int(mod(which, LANES)));
+	float along = depth + travelled;
+	float trail = 0.12 + 0.11 * speed;
+	for (int i = 0; i < 2; i++) {
+		// The line reaches ahead from its star, so it may have started in the cell behind.
+		float cell = floor(along / CELL) - float(i);
+		uint seed = 900001u + row * 4099u + uint(int(cell) + 64) * 16u;
+		float gap = along - (cell + random(seed)) * CELL;
+		if (gap < 0.0 || gap > trail)
+			continue;
+		float aside = abs(lane - which - mix(0.25, 0.75, random(seed + 1u))) / LANES * 2.0 * SPHERE_PI * across;
+		float line = soften(aside / (radians(1.7) * mix(0.5, 1.0, across)));
+		float fade = smoothstep(0.0, 0.12 * trail, gap) * pow(1.0 - gap / trail, 0.7);
+		vec3 hot = mix(vec3(1.0), wall, 0.75 * random(seed + 2u));
+		color += hot * line * fade * exp(-0.12 * max(depth, 0.0)) * mix(0.35, 1.3, rush) * mix(0.4, 1.0, random(seed + 3u));
+	}
+
+	// Rings of light rush past. They come often enough to pull you along, and melt away before they turn into a flicker.
+	float ring = mod(along, 9.0);
+	float thick = 0.1 + 0.012 * speed;
+	color += mix(wall, vec3(0.3, 0.7, 1.0), 0.6) * 0.3 * exp(-pow(min(ring, 9.0 - ring) / thick, 2.0)) * haze * smoothstep(1.5, 3.0, t) * (1.0 - rush);
+
+	// The light at the end, which finally takes over the whole sky.
+	float reach = 0.09 + 0.05 * rush + 2.6 * pow(clamp((t - 8.0) / 2.0, 0.0, 1.0), 5.0);
+	color += mix(vec3(0.35, 0.6, 1.0), vec3(1.0), rush) * (0.4 + 1.2 * rush) * exp(-pow(away / reach, 2.0));
+	return color;
+}
+
+/** A shot that tears the sky open. Everything is pulled in, you included, and then it never happened. */
+vec3 wormhole(vec3 direction) {
+	// The show stands still during the trip, so this names the launch all the way through.
+	uint seed = uint(uPasses - min(uWormhole, WORMHOLE_CLIMB) / PERIOD) * 7919u + 77u;
+	float turn = random(seed) * 2.0 * SPHERE_PI;
+	float drift = mix(-0.15, 0.15, random(seed + 1u));
+	float elevation = radians(58.0);
+	vec3 middle = vec3(cos(elevation) * cos(turn), sin(elevation), cos(elevation) * sin(turn));
+	vec3 side = normalize(cross(middle, vec3(0, 1, 0)));
+	vec3 above = cross(side, middle);
+	float away = geodesic(direction, middle);
+	vec2 heading = vec2(dot(direction, side), dot(direction, above));
+	heading /= max(length(heading), 1e-6);
+
+	if (uWormhole < WORMHOLE_CLIMB) {
+		// It climbs like any other, but the color is wrong.
+		float progress = uWormhole / WORMHOLE_CLIMB;
+		float height = elevation - radians(5.0);
+		vec2 end = arc(drift, height, 1.0);
+		float flicker = random(seed + 15u + uint(uWormhole * 30.0));
+		float light = streak(heading * away, arc(drift, height, progress) - end, arc(drift, height, max(0.0, progress - 0.2)) - end, STAR * mix(1.9, 1.0, progress));
+		return fireworks(direction) + vec3(0.45, 0.15, 1.0) * mix(1.6, 0.7, progress) * mix(0.6, 1.0, flicker) * light;
+	}
+
+	float t = uWormhole - WORMHOLE_CLIMB;
+	// The mouth springs open, hangs there, then swallows the sky.
+	float gulp = max(0.0, t - 0.9) / 0.75;
+	float mouth = radians(13.0) * (1.0 - exp(-5.0 * t)) + 3.3 * gulp * gulp * gulp;
+	float turning = atan(heading.y, heading.x);
+	mouth *= 1.0 + 0.12 * exp(-2.0 * gulp) * sin(3.0 * turning + 9.0 * t) * smoothstep(0.0, 0.3, t);
+
+	vec3 color = vec3(0.0);
+	if (away < mouth) {
+		color = tunnel(direction, middle, side, above, t);
+	} else if (mouth < SPHERE_PI) {
+		// The sky outside winds up and drains into it.
+		float pull = smoothstep(0.1, 1.5, t);
+		float from = away * (1.0 + 2.5 * pull * pull) + 0.5 * pull;
+		float wound = turning + 2.5 * pull / (0.3 + away);
+		if (from < SPHERE_PI)
+			color = fireworks(middle * cos(from) + (side * cos(wound) + above * sin(wound)) * sin(from));
+		// Threads of light spiral in after it.
+		float arms = pow(0.5 + 0.5 * sin(5.0 * turning + 9.0 * log(away) + 14.0 * t), 6.0);
+		color += vec3(0.25, 0.15, 1.0) * 0.6 * arms * smoothstep(0.1, 0.6, t) * exp(-(away - mouth) / (0.12 + 0.5 * pull));
+	}
+	float edge = (away - mouth) / (radians(2.5) + 0.12 * min(gulp, 1.5));
+	color += vec3(0.5, 0.6, 1.0) * 1.5 * exp(-edge * edge) * smoothstep(0.0, 0.1, t);
+	return color + vec3(8.0) * exp(-t / 0.04) * exp(-pow(away / 0.12, 2.0));
+}
+
+void main() {
+	vec3 direction = sphereDirection(vUV.st);
+	bool open = uWormhole >= 0.0 && uWormhole < WORMHOLE_CLIMB + WORMHOLE_TRIP;
+	fragColor = TDOutputSwizzle(vec4(open ? wormhole(direction) : fireworks(direction), 1.0));
 }
