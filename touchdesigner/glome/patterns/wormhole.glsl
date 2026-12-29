@@ -1,15 +1,19 @@
-// Bands of color and shadow pour down from the top of the dome at a tempo that climbs forever: a Risset rhythm, like
+// Bands of color and shadow pour down from near the top of the dome at a tempo that climbs forever: a Risset rhythm, like
 // the one in "Troy" from The Odyssey.
 //
 // There is one steady beat, in groups of six. One voice hits every beat, one every 2nd and one every 3rd, so they play
 // three against two. While the tempo doubles, every voice fades out every other hit. What is left at double the tempo
 // is exactly the pattern it began with, so it can start doubling again without anyone noticing.
+//
+// The point they come from drifts around the top of the dome in a level circle.
 
 uniform float uCycle;   // how far into the current doubling, 0 to 1
 uniform float uSeconds; // how long a doubling takes
 uniform float uTempo;   // beats a second at the start of a doubling
 uniform float uSpeed;   // how fast the bands come down, in radians a second
 uniform float uWidth;   // width of a band, in radians
+uniform float uLap;     // how far around the circle, 0 to 1
+uniform float uRadius;  // how far the circle is from the top, in radians
 uniform float uBrightness;
 uniform vec3 uColor1;   // the voice that hits every beat
 uniform vec3 uColor2;   // every 2nd
@@ -32,12 +36,14 @@ float band(float offset, float width) {
 }
 
 void main() {
-	float fromTop = geodesic(sphereDirection(vUV.st), vec3(0.0, 1.0, 0.0));
+	float turn = uLap * 2.0 * SPHERE_PI;
+	vec3 center = vec3(sin(uRadius) * sin(turn), cos(uRadius), -sin(uRadius) * cos(turn));
+	float away = geodesic(sphereDirection(vUV.st), center);
 
-	// Every band leaves the top on its beat and keeps its brightness on the way down. So what you see here is the beat
-	// as it was when this spot's light left the top.
+	// Every band leaves the center on its beat and keeps its brightness on the way down. So what you see here is the beat
+	// as it was when this spot's light left the center.
 	float speed = max(uSpeed, 0.001);
-	float now = fract(uCycle - fromTop / (speed * uSeconds));
+	float now = fract(uCycle - away / (speed * uSeconds));
 
 	// Beats are counted so that the count doubles along with the tempo. Beat 2n of one doubling is beat n of the next.
 	float first = max(uTempo, 0.001) * uSeconds / log(2.0);
