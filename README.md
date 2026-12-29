@@ -92,6 +92,12 @@ The Wormhole pattern pours bands of color and shadow down from near the top of t
 
 Creatures is a short film, about four and a half minutes long, about the lives of a few Langlomiers, creatures made of light who look a lot like they're playing soccer. They live on the dome itself, so there is no right way up and it works from anywhere on the floor. Scene plays one part over and over. `patterns/creatures.py` is the story: it starts with how the creatures work, and each scene is a short function that says where everyone is and how they feel at each second. `patterns/creatures.glsl` draws them.
 
+Aurora hangs curtains of light all around the dome, with their rays pointing to the top. Speed and Curtains (how close together they are) are logarithmic, Height sets how far up the light reaches, and Shimmer breaks it up into rays.
+
+Thunderstorm is mostly shadow. Glows light up the clouds from the inside, and bolts fork across the panels at full power. Click "Strike" to make one land right now. Cloud Speed is logarithmic.
+
+Murmuration is a flock of up to 2,048 birds. Each one stays out of its neighbours' way, flies the way they fly and stays near them, and all the shapes come out of that. An invisible falcon hunts them; Falcon sets how much it scares them, and Togetherness how tightly they flock. A bird's color is the direction it flies in, so a turn runs through the flock as a wave of color. Speed is logarithmic.
+
 The fireworks can open a wormhole that pulls the whole dome through hyperspace for 10 seconds, then puts the sky back as it was. Click "Open Wormhole" to launch one at any time. With Type on Mix, one also comes along by itself every three minutes; on Wormhole, they come one after another. The Wormhole sliders set how small the cells inside it are, how fast you fly, how close together the stripes are, how much motion blurs, and how hard it shakes. None of them are capped at what is supposed to be visible, so the fast end flashes hard.
 
 In a pattern, 1 is an LED at full power, which is very bright. Keep steady light around 0.2 to 0.4 and save the rest for moments that should stand out. "Maximum brightness" dims only the LEDs that go over it.
