@@ -4,7 +4,7 @@ uniform float uPhase;    // 0 to 1 over all three sweeps
 uniform float uWidth;    // width of the band, in radians
 uniform float uStraight; // 1 measures through the air instead of along the surface
 
-#include "../sphere_glsl"
+#include "../../sphere_glsl"
 
 out vec4 fragColor;
 

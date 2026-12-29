@@ -69,4 +69,8 @@ Other patterns: **Outputs** gives each output one color, **Sweep** moves a band 
 
 ## TouchDesigner
 
+Open `touchdesigner/glome/glome.toe` and press F1 for the controls: choose a pattern, change its settings, and turn on "Send to dome". Esc goes back to the network.
+
+To add a pattern, copy one of the components inside `/project1/patterns` and rename it; it appears in the Pattern menu under that name. The copy still uses the original's shader file, so duplicate that file in `patterns/` and point the File parameter of the copy's `glsl_..._pixel` at the duplicate before editing.
+
 `touchdesigner/glome/glome.toe` includes [TDMCP](https://github.com/TouchDesigner/TDMCP) by Derivative Inc., under the [TDMCP License](https://github.com/TouchDesigner/TDMCP/blob/2025.30000/LICENSE.md).
