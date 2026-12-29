@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildDome, toWorld } from '/lib/geometry.mjs';
+import { COLORS, SCOPES, TEST_COLORS, maskBroken, renderTest } from '/lib/broken.mjs';
 import { PATTERNS, layoutPanel, renderPanel } from '/lib/patterns.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -161,6 +162,29 @@ const views = dome.panels.map((panel) => {
   return { panel, mesh, frame, points, label };
 });
 
+// Rings on the broken LED screen: one around the selected LED, and one around each broken LED.
+function makeRings(color, width) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.arc(32, 32, 31 - width / 2, 0, 2 * Math.PI);
+  ctx.stroke();
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const rings = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ map, transparent: true, depthWrite: false }));
+  rings.frustumCulled = false;
+  rings.place = (positions) => {
+    rings.geometry.dispose();
+    rings.geometry = new THREE.BufferGeometry().setFromPoints(positions.map((p) => new THREE.Vector3(...p)));
+  };
+  world.add(rings);
+  return rings;
+}
+const brokenRings = makeRings('#ff5a4d', 7);
+const selectedRing = makeRings('#5fc98b', 9);
+
 // ---- Camera ----
 //
 // One camera for everything. You stand at `x, y`, look along `yaw` and `pitch`, and `back` is how far you have
@@ -216,6 +240,8 @@ function aim() {
     v.points.material.opacity = outer ? lerp(0.12, 1, out) : 1;
     v.label.material.opacity = outer ? out : 1 - out;
   }
+  brokenRings.material.size = 3.6 / tan;
+  selectedRing.material.size = 5 / tan;
   for (const b of $('views').children) {
     const { pitch: p, back } = VIEWS[b.dataset.view];
     b.setAttribute('aria-pressed', Math.abs(eye.pitch - p) < 8 && Math.abs(eye.back - back) < 15);
@@ -224,9 +250,9 @@ function aim() {
 
 let gliding = 0;
 /** Move smoothly to a view. The direction you face stays the same, so you keep your bearings. */
-function glideTo(name) {
+function glideTo(target) {
   const from = { ...eye };
-  const to = { ...VIEWS[name], x: 0, y: 0 };
+  const to = { ...target, x: 0, y: 0 };
   const start = performance.now();
   const id = ++gliding;
   const step = (now) => {
@@ -237,6 +263,14 @@ function glideTo(name) {
     if (t < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
+}
+
+/** Turn the short way round to look straight at a panel from inside. */
+function facePanel(panel) {
+  const [x, y, z] = dome.panels[panel - 1].center.map((v, i) => v - dome.origin[i]);
+  const yaw = THREE.MathUtils.radToDeg(Math.atan2(y, x));
+  const pitch = THREE.MathUtils.radToDeg(Math.atan2(z - EYE_HEIGHT, Math.hypot(x, y)));
+  glideTo({ yaw: eye.yaw + THREE.MathUtils.euclideanModulo(yaw - eye.yaw + 180, 360) - 180, pitch, back: -8 });
 }
 
 /** Drag the surface you are looking at, so it follows the pointer. */
@@ -278,13 +312,16 @@ const UNLIT = [0.035, 0.038, 0.045]; // LEDs that are off still show as dim dots
 renderer.setAnimationLoop(() => {
   if (state) {
     const t = Date.now() / 1000;
-    const { identify, pattern } = state.session;
-    views.forEach(({ points }, i) => {
+    const { identify, pattern, test, brightness } = state.session;
+    const { broken } = state.config;
+    views.forEach(({ panel, points }, i) => {
       const { entry, leds } = layouts[i];
       const color = points.geometry.attributes.color;
-      const lit = identify !== null
-        ? leds.map(() => (identify === entry.output ? [1, 1, 1] : [0, 0, 0]))
-        : entry.on ? renderPanel(layouts[i], pattern, t) : null;
+      let lit;
+      if (test) lit = renderTest(panel, test, broken, t);
+      else if (identify !== null) lit = leds.map(() => (identify === entry.output ? [1, 1, 1] : [0, 0, 0]));
+      else if (entry.on) lit = renderPanel(layouts[i], pattern, t);
+      if (lit && test?.fixed !== false) lit = maskBroken(lit, panel.id, broken, brightness);
       for (let k = 0; k < leds.length; k++) {
         const [r, g, b] = lit && Math.max(...lit[k]) > UNLIT[2] ? lit[k] : UNLIT;
         color.setXYZ(k, Math.max(r, b * 0.1), Math.max(g, b * 0.22), b); // pure blue is too dark to see on a screen
@@ -322,7 +359,10 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const ray = new THREE.Raycaster();
   ray.setFromCamera(at, camera);
   const [hit] = ray.intersectObjects(views.filter((v) => v.solid).map((v) => v.mesh));
-  if (hit) pick(hit.object.userData.panel);
+  if (!hit) return;
+  const { panel } = hit.object.userData;
+  if (state.session.test) pickLed(panel, nearestLed(panel, world.worldToLocal(hit.point.clone()).toArray()));
+  else pick(panel);
 });
 
 async function pick(panel) {
@@ -332,6 +372,144 @@ async function pick(panel) {
   if (await send('panel', { panel, output })) await stepIdentify(1);
 }
 
+// ---- Broken LEDs ----
+
+const ledsOf = (panel) => layouts[panel - 1].leds.map(({ world: p }) => p);
+const brokenColors = (panel, led) => state.config.broken.find((b) => b.panel === panel && b.led === led)?.colors ?? [];
+
+function nearestLed(panel, at) {
+  const gaps = ledsOf(panel).map((p) => Math.hypot(...p.map((v, i) => v - at[i])));
+  return gaps.indexOf(Math.min(...gaps)) + 1;
+}
+
+function setTest(change) {
+  // Straight away, so holding down an arrow key doesn't have to wait for the server.
+  state.session.test = { ...state.session.test, ...change };
+  return send('session', { test: state.session.test });
+}
+
+function pickLed(panel, led, change) {
+  if (panel !== state.session.test.panel || eye.back > 0) facePanel(panel);
+  return setTest({ panel, led, ...change });
+}
+
+function stepLed(by) {
+  const { panel, led } = state.session.test;
+  const { count } = dome.panels[panel - 1];
+  return pickLed(panel, led === null ? 1 : ((led - 1 + by + count) % count) + 1);
+}
+
+/** Move to the next LED in a direction on screen. */
+function moveLed(right, up) {
+  const { panel, led } = state.session.test;
+  if (led === null) return stepLed(0);
+  camera.updateMatrixWorld();
+  const flat = ledsOf(panel).map((p) => {
+    const at = world.localToWorld(new THREE.Vector3(...p)).project(camera);
+    return [at.x * camera.aspect, at.y];
+  });
+  const [x, y] = flat[led - 1];
+  let best = null;
+  flat.forEach(([a, b], i) => {
+    const gap = Math.hypot(a - x, b - y);
+    const along = ((a - x) * right + (b - y) * up) / gap;
+    if (!(along > 0.5)) return;
+    const cost = gap / along ** 2; // near, and close to straight ahead
+    if (!best || cost < best.cost) best = { led: i + 1, cost };
+  });
+  if (best) return pickLed(panel, best.led);
+}
+
+function setColors(colors) {
+  const { panel, led } = state.session.test;
+  if (led !== null) return send('broken', { panel, led, colors });
+}
+function toggleColor(color) {
+  const { panel, led } = state.session.test;
+  const now = brokenColors(panel, led);
+  return setColors(now.includes(color) ? now.filter((c) => c !== color) : [...now, color]);
+}
+const isOff = (colors) => colors.length === COLORS.length;
+const toggleOff = () => {
+  const { panel, led } = state.session.test;
+  return setColors(isOff(brokenColors(panel, led)) ? [] : COLORS);
+};
+
+function openScreen(name) {
+  if (name === 'mapping') return send('session', { test: null });
+  if (state.session.test) return;
+  return send('session', { test: { color: 'white', scope: 'dome', panel: selected, led: null, fixed: false } });
+}
+
+const capital = (word) => word[0].toUpperCase() + word.slice(1);
+function addButtons(parent, names, onclick) {
+  for (const [value, text] of names) {
+    const b = Object.assign(document.createElement('button'), { textContent: text, onclick: () => onclick(value) });
+    b.dataset.value = value;
+    $(parent).append(b);
+  }
+}
+const press = (parent, isPressed) => {
+  for (const b of $(parent).children) b.setAttribute('aria-pressed', isPressed(b.dataset.value));
+};
+addButtons('test-scopes', Object.entries(SCOPES), (scope) => setTest({ scope }));
+addButtons('test-colors', Object.keys(TEST_COLORS).map((c) => [c, capital(c)]), (color) => setTest({ color }));
+addButtons('led-colors', COLORS.map((c) => [c, capital(c)]), toggleColor);
+for (const b of $('screens').children) b.onclick = () => openScreen(b.dataset.screen);
+$('test-fixed').onclick = () => setTest({ fixed: !state.session.test.fixed });
+$('led-first').onclick = () => pickLed(state.session.test.panel, 1);
+$('led-prev').onclick = () => stepLed(-1);
+$('led-next').onclick = () => stepLed(1);
+$('led-off').onclick = toggleOff;
+$('led-works').onclick = () => setColors([]);
+
+const firstsOff = () => dome.panels.every(({ id }) => isOff(brokenColors(id, 1)));
+$('first-leds').onclick = () => send('firstLeds', { off: !firstsOff() });
+
+function renderBroken() {
+  const { config: { broken }, session: { test } } = state;
+  const screen = test ? 'broken' : 'mapping';
+  for (const el of document.querySelectorAll('.screen')) el.hidden = el.dataset.screen !== screen;
+  for (const b of $('screens').children) b.setAttribute('aria-pressed', b.dataset.screen === screen);
+  brokenRings.visible = selectedRing.visible = Boolean(test);
+  if (!test) return;
+
+  const { panel, led } = test;
+  brokenRings.place(broken.map((b) => ledsOf(b.panel)[b.led - 1]));
+  selectedRing.place(led === null ? [] : [ledsOf(panel)[led - 1]]);
+  press('test-scopes', (v) => v === test.scope);
+  press('test-colors', (v) => v === test.color);
+  $('test-fixed').setAttribute('aria-pressed', test.fixed);
+
+  const colors = brokenColors(panel, led);
+  $('led-title').textContent = led === null ? `Panel ${panel}` : `Panel ${panel}, LED ${led}`;
+  $('led-state').hidden = led === null;
+  press('led-colors', (v) => colors.includes(v));
+  $('led-off').setAttribute('aria-pressed', isOff(colors));
+  $('led-works').disabled = !colors.length;
+
+  $('broken-title').textContent = `Broken LEDs: ${broken.length}`;
+  $('broken-table').hidden = !broken.length;
+  $('broken-list').replaceChildren(
+    ...broken.map((b) => {
+      const row = document.createElement('tr');
+      row.setAttribute('aria-selected', b.panel === panel && b.led === led);
+      row.onclick = () => pickLed(b.panel, b.led, { fixed: false });
+      for (const text of [b.panel, b.led, isOff(b.colors) ? 'Off' : b.colors.map(capital).join(', ')]) {
+        row.insertCell().textContent = text;
+      }
+      const works = Object.assign(document.createElement('button'), { textContent: 'Works' });
+      works.onclick = (e) => {
+        e.stopPropagation();
+        send('broken', { panel: b.panel, led: b.led, colors: [] });
+      };
+      row.insertCell().append(works);
+      return row;
+    }),
+  );
+  $('first-leds').setAttribute('aria-pressed', firstsOff());
+}
+
 // ---- Controls ----
 
 const entryOf = (panel) => state.config.mapping.find((m) => m.panel === panel);
@@ -339,6 +517,7 @@ const entryOf = (panel) => state.config.mapping.find((m) => m.panel === panel);
 
 function apply(next) {
   state = next;
+  if (state.session.test) selected = state.session.test.panel;
   layouts = state.config.mapping.map((entry) => layoutPanel(dome, entry));
   views.forEach(({ points }, i) => {
     const position = points.geometry.attributes.position;
@@ -351,10 +530,12 @@ function apply(next) {
 function render() {
   const { config, session, status, recommendations } = state;
   const { pixlite } = status;
+  renderBroken();
 
   views.forEach(({ panel, frame, label }) => {
     const active = panel.id === selected;
     frame.material.color.set(active ? 0x5fc98b : 0x3a414c);
+    label.visible = !(session.test && active); // it would cover the LEDs in the middle
     label.setText([`Panel ${panel.id}`, `Output ${entryOf(panel.id).output}`], active);
   });
   aim(); // panel highlight
@@ -392,7 +573,7 @@ function render() {
     }),
   );
 
-  $('save').disabled = $('revert').disabled = !status.dirty;
+  for (const b of document.querySelectorAll('.save, .revert')) b.disabled = !status.dirty;
 
   // Live readings, then only what needs fixing.
   const lines = [];
@@ -410,7 +591,7 @@ for (const [id, label] of Object.entries(PATTERNS)) {
   $('patterns').append(b);
 }
 for (let i = 1; i <= 16; i++) $('output').add(new Option(i, i));
-for (const b of $('views').children) b.onclick = () => glideTo(b.dataset.view);
+for (const b of $('views').children) b.onclick = () => glideTo(VIEWS[b.dataset.view]);
 
 const change = (fields) => send('panel', { panel: selected, ...fields });
 // `by` is counter-clockwise on screen. The mapping counts from outside, which is the other way round from inside.
@@ -426,8 +607,8 @@ $('on').onclick = () => toggle('on');
 $('output').onchange = (e) => change({ output: Number(e.target.value) });
 $('all-on').onclick = () => send('allOn', { on: true });
 $('all-off').onclick = () => send('allOn', { on: false });
-$('save').onclick = () => send('save');
-$('revert').onclick = () => confirm('Discard unsaved changes?') && send('revert');
+for (const b of document.querySelectorAll('.save')) b.onclick = () => send('save');
+for (const b of document.querySelectorAll('.revert')) b.onclick = () => confirm('Discard unsaved changes?') && send('revert');
 $('host').onchange = (e) => send('settings', { host: e.target.value.trim() });
 
 function stepIdentify(by) {
@@ -447,7 +628,13 @@ addEventListener('keydown', (e) => {
   if (!state || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, select')) return;
   const step = { w: [1, 0], s: [-1, 0], a: [0, -1], d: [0, 1] }[e.key];
   if (step) return walk(step[0] * 6, step[1] * 6);
-  const action = { ArrowLeft: () => turn(1), ArrowRight: () => turn(-1), f: () => toggle('flip'), ' ': () => toggle('on') }[e.key];
+  const mappingKeys = { ArrowLeft: () => turn(1), ArrowRight: () => turn(-1), f: () => toggle('flip'), ' ': () => toggle('on') };
+  const brokenKeys = {
+    ArrowLeft: () => moveLed(-1, 0), ArrowRight: () => moveLed(1, 0), ArrowUp: () => moveLed(0, 1), ArrowDown: () => moveLed(0, -1),
+    '[': () => stepLed(-1), ']': () => stepLed(1),
+    r: () => toggleColor('red'), g: () => toggleColor('green'), b: () => toggleColor('blue'), x: toggleOff,
+  };
+  const action = (state.session.test ? brokenKeys : mappingKeys)[e.key];
   // Space on a focused button should press that button.
   if (!action || (e.key === ' ' && e.target.closest('button'))) return;
   e.preventDefault();

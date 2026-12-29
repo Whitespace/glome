@@ -29,7 +29,7 @@ void setup() {
 void initialize(final heronarts.lx.studio.LXStudio lx, heronarts.lx.studio.LXStudio.UI ui) {
   try {
     // Construct a new DatagramOutput object
-    LXDatagramOutput output = new LXDatagramOutput(lx);
+    LXDatagramOutput output = new GlomeOutput(lx);
 
     // manually send each panel to the pixlite
     //   each panel is either 468 or 390 pixels
@@ -61,6 +61,20 @@ void initialize(final heronarts.lx.studio.LXStudio lx, heronarts.lx.studio.LXStu
   } catch (Exception x) {
     x.printStackTrace();
   }}
+
+// Darkens broken LEDs just before the colors are sent: one goes off whenever it is given any of a color that doesn't work
+static class GlomeOutput extends LXDatagramOutput {
+  GlomeOutput(LX lx) throws java.net.SocketException {
+    super(lx);
+  }
+
+  @Override
+  protected void beforeSend(int[] colors) {
+    for (int[] led : Glome.broken) {
+      if ((colors[led[0]] & led[1]) != 0) colors[led[0]] = LXColor.BLACK;
+    }
+  }
+}
 
 void onUIReady(heronarts.lx.studio.LXStudio lx, heronarts.lx.studio.LXStudio.UI ui) {
   // Add custom UI components here

@@ -6,6 +6,7 @@
 #   direction  the same LED at distance 1 from the centre of the dome, for sampling the sphere
 #   spacing    angle to its nearest neighbour, in radians
 #   on         0 if the panel is switched off
+#   broken     1 for each of red, green and blue that doesn't work
 #
 # The mapper's Z is up and its front is -Y. Here Y is up and the front is -Z; see sphere.glsl.
 
@@ -13,6 +14,7 @@ import json
 
 import numpy as np
 
+COLORS = ['red', 'green', 'blue']
 UNIVERSES_PER_OUTPUT = 3  # each PixLite output starts on a new group of three
 
 
@@ -54,6 +56,7 @@ def onCook(scriptOp):
     data.createPointAttrib('direction', numComps=3)
     data.createPointAttrib('spacing')
     data.createPointAttrib('on')
+    data.createPointAttrib('broken', numComps=3)
     data.createPrimAttrib('DMXFixtureUniverse', type=AttribDataType.UINT32)
     first = 0
     for entry, points in zip(entries, panels):
@@ -64,6 +67,11 @@ def onCook(scriptOp):
         data.appendPointAttribValues('direction', [tuple(d) for d in directions.tolist()])
         data.appendPointAttribValues('spacing', nearest_neighbour(directions).tolist())
         data.appendPointAttribValues('on', [float(entry['on'])] * len(points))
+        broken = np.zeros((len(points), 3))
+        for b in config.get('broken', []):
+            if b['panel'] == entry['panel']:
+                broken[b['led'] - 1] = [c in b['colors'] for c in COLORS]
+        data.appendPointAttribValues('broken', [tuple(b) for b in broken.tolist()])
         data.appendPrimLineStrip(tuple(range(first, first + len(points))))
         data.appendPrimAttribValue('DMXFixtureUniverse', (entry['output'] - 1) * UNIVERSES_PER_OUTPUT)
         first += len(points)

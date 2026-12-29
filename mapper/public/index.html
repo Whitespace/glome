@@ -30,6 +30,12 @@
     </label>
   </section>
 
+  <div id="screens" class="tabs">
+    <button data-screen="mapping">Mapping</button>
+    <button data-screen="broken">Broken LEDs</button>
+  </div>
+
+  <div class="screen" data-screen="mapping">
   <section>
     <h2>Find panels</h2>
     <button id="identify-start">Start</button>
@@ -68,8 +74,8 @@
       <button id="all-off">All off</button>
     </div>
     <div class="row">
-      <button id="save">Save</button>
-      <button id="revert">Revert</button>
+      <button class="save">Save</button>
+      <button class="revert">Revert</button>
     </div>
   </section>
 
@@ -78,6 +84,45 @@
     <div id="pixlite"></div>
     <label class="field">Address <input id="host" inputmode="decimal" autocomplete="off"></label>
   </section>
+  </div>
+
+  <div class="screen" data-screen="broken">
+  <section>
+    <h2>Light up</h2>
+    <div id="test-scopes" class="grid four"></div>
+    <div id="test-colors" class="grid gap"></div>
+    <button id="test-fixed" class="gap" aria-pressed="false">Apply fixes</button>
+  </section>
+
+  <section>
+    <h2 id="led-title"></h2>
+    <div class="row">
+      <button id="led-first">First</button>
+      <button id="led-prev">Previous</button>
+      <button id="led-next">Next</button>
+    </div>
+    <div id="led-state">
+      <div class="field">Broken colors <span id="led-colors" class="row"></span></div>
+      <div class="row">
+        <button id="led-off" aria-pressed="false">Turn off</button>
+        <button id="led-works">Works</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 id="broken-title"></h2>
+    <table id="broken-table">
+      <thead><tr><th>Panel</th><th>LED</th><th>Broken</th><th></th></tr></thead>
+      <tbody id="broken-list"></tbody>
+    </table>
+    <button id="first-leds" aria-pressed="false">First LED off on every panel</button>
+    <div class="row gap">
+      <button class="save">Save</button>
+      <button class="revert">Revert</button>
+    </div>
+  </section>
+  </div>
   </div>
 </aside>
 <script type="module" src="/app.js"></script>

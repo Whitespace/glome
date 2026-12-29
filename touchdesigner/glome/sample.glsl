@@ -35,5 +35,10 @@ void main() {
 
 	// Patterns may ask for more than the limit. Dim those LEDs just enough, keeping their hue.
 	color *= min(1.0, uLimit / max(max(color.r, max(color.g, color.b)), 1e-6));
-	Color[id] = vec4(color * TDIn_on(), 1.0);
+	color *= TDIn_on();
+
+	// Last of all, darken a broken LED if it would be sent any of a color that doesn't work.
+	if (any(greaterThanEqual(color * TDIn_broken(), vec3(0.5 / 255.0))))
+		color = vec3(0.0);
+	Color[id] = vec4(color, 1.0);
 }

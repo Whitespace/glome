@@ -7,6 +7,7 @@ import http from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { artDmx, packUniverses } from './lib/artnet.mjs';
+import { COLORS, maskBroken, renderTest, setBroken, validateBroken, validateTest } from './lib/broken.mjs';
 import { buildDome, defaultMapping, exportPixels, updatePanel, validateMapping } from './lib/geometry.mjs';
 import { PATTERNS, layoutPanel, renderPanel } from './lib/patterns.mjs';
 import { assumedOutputs, readConfig, recommend } from './lib/pixlite.mjs';
@@ -28,11 +29,12 @@ const dome = buildDome(JSON.parse(source));
 const defaults = () => ({
   host: '192.168.133.7',
   mapping: defaultMapping(dome),
+  broken: [],
 });
 let config = defaults();
 let saved; // config as JSON when last loaded or saved
-// What doesn't. Live output always starts off.
-const session = { live: false, pattern: 'edges', brightness: 0.2, identify: null };
+// What doesn't. Live output always starts off. `test` is set while the broken LED screen is open.
+const session = { live: false, pattern: 'edges', brightness: 0.2, identify: null, test: null };
 const status = { pixlite: null, pixliteError: null, readAt: null, sendError: null };
 
 let layouts = [];
@@ -40,7 +42,7 @@ const relayout = () => (layouts = config.mapping.map((entry) => layoutPanel(dome
 
 function checkConfig(c) {
   if (typeof c.host !== 'string' || !/^\d{1,3}(\.\d{1,3}){3}$/.test(c.host)) throw new Error('Not an IPv4 address');
-  return { host: c.host, mapping: validateMapping(dome, c.mapping) };
+  return { host: c.host, mapping: validateMapping(dome, c.mapping), broken: validateBroken(dome, c.broken) };
 }
 
 async function loadConfig() {
@@ -83,11 +85,15 @@ function currentFrames(t) {
   const frames = config.mapping.flatMap((entry, i) => {
     if (!start(entry.output)) return [];
     let colors;
-    if (session.identify !== null) {
+    if (session.test) {
+      colors = renderTest(dome.panels[entry.panel - 1], session.test, config.broken, t);
+    } else if (session.identify !== null) {
       colors = Array(RAW_PIXELS).fill(session.identify === entry.output ? [1, 1, 1] : [0, 0, 0]);
     } else {
       colors = entry.on ? renderPanel(layouts[i], session.pattern, t) : layouts[i].leds.map(() => [0, 0, 0]);
     }
+    // The test screen has to show faults as they are, unless it is asked for the fixed picture.
+    if (session.test?.fixed !== false) colors = maskBroken(colors, entry.panel, config.broken, session.brightness);
     return [{ start: start(entry.output), colors }];
   });
   return frames;
@@ -169,7 +175,16 @@ const actions = {
     session.live = wasLive;
     refreshPixlite();
   },
-  async session({ live, pattern, brightness, identify }) {
+  async broken(entry) {
+    config.broken = setBroken(dome, config.broken, entry);
+  },
+  async firstLeds({ off }) {
+    if (typeof off !== 'boolean') throw new Error('off must be true or false');
+    for (const { id } of dome.panels) {
+      config.broken = setBroken(dome, config.broken, { panel: id, led: 1, colors: off ? COLORS : [] });
+    }
+  },
+  async session({ live, pattern, brightness, identify, test }) {
     if (pattern !== undefined) {
       if (!Object.hasOwn(PATTERNS, pattern)) throw new Error('Unknown pattern');
       session.pattern = pattern;
@@ -181,6 +196,10 @@ const actions = {
     if (identify !== undefined) {
       if (identify !== null && !config.mapping.some((m) => m.output === identify)) throw new Error('Output not in use');
       session.identify = identify;
+    }
+    if (test !== undefined) {
+      session.test = test && validateTest(dome, test);
+      session.identify = null;
     }
     if (live !== undefined) await setLive(live === true);
   },

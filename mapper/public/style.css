@@ -33,6 +33,11 @@ p { margin: 8px 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere
 .row { display: flex; flex-wrap: wrap; gap: 6px; }
 .row + .row { margin-top: 10px; }
 .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.four { grid-template-columns: repeat(4, 1fr); }
+.gap { margin-top: 10px; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+td button { padding: 2px 8px; }
+td:last-child:has(button) { text-align: right; }
 .wide { width: 100%; padding: 10px; font-weight: 600; }
 p.warn { color: var(--warn); }
 button, select, input:not([type=range]) {

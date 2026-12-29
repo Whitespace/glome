@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { artDmx, packUniverses } from '../lib/artnet.mjs';
+import { COLORS, maskBroken, neighbours, renderTest, setBroken, validateBroken } from '../lib/broken.mjs';
 import {
   buildDome, defaultMapping, exportPixels, orient, sideSeams, updatePanel, validateMapping, wirePositions,
 } from '../lib/geometry.mjs';
@@ -180,4 +181,49 @@ test('Art-Net packets have the right header', () => {
   const p = artDmx(258, new Uint8Array([9, 8]));
   assert.equal(p.toString('latin1', 0, 8), 'Art-Net\0');
   assert.deepEqual([...p.subarray(8)], [0, 0x50, 0, 14, 0, 0, 2, 1, 0, 2, 9, 8]);
+});
+
+test('a broken color darkens an LED only when that color is used', () => {
+  const list = [
+    { panel: 1, led: 1, colors: ['red'] },
+    { panel: 1, led: 2, colors: ['red'] },
+    { panel: 1, led: 3, colors: COLORS },
+    { panel: 2, led: 4, colors: COLORS },
+  ];
+  const colors = [[0.5, 1, 0], [0, 1, 0.5], [0, 0, 1], [1, 1, 1]];
+  const before = structuredClone(colors);
+  assert.deepEqual(maskBroken(colors, 1, list), [[0, 0, 0], [0, 1, 0.5], [0, 0, 0], [1, 1, 1]]);
+  assert.deepEqual(colors, before);
+  // Too little to light the LED at all doesn't count.
+  assert.deepEqual(maskBroken([[0.01, 1, 0]], 1, list.slice(0, 1), 0.1), [[0.01, 1, 0]]);
+});
+
+test('the broken list stays sorted, without repeats, and drops LEDs that work', () => {
+  let list = setBroken(dome, [], { panel: 3, led: 7, colors: ['blue', 'red'] });
+  list = setBroken(dome, list, { panel: 1, led: 468, colors: ['green'] });
+  list = setBroken(dome, list, { panel: 3, led: 7, colors: ['blue'] });
+  assert.deepEqual(list, [{ panel: 1, led: 468, colors: ['green'] }, { panel: 3, led: 7, colors: ['blue'] }]);
+  assert.deepEqual(validateBroken(dome, list), list);
+  assert.equal(setBroken(dome, list, { panel: 3, led: 7, colors: [] }).length, 1);
+  assert.throws(() => setBroken(dome, list, { panel: 7, led: 391, colors: ['red'] }));
+  assert.throws(() => setBroken(dome, list, { panel: 3, led: 0, colors: ['red'] }));
+  assert.throws(() => validateBroken(dome, [list[0], list[0]]));
+  assert.deepEqual(validateBroken(dome, undefined), []); // files from before this existed
+});
+
+test('the test screen rings the selected LED', () => {
+  const panel = dome.panels[2];
+  const middle = 1 + panel.local.findIndex(([x, y]) => Math.hypot(x, y) < 5);
+  const ring = neighbours(panel, middle);
+  assert.ok(ring.length >= 4 && ring.length <= 8, `${ring.length} neighbours`);
+  const test = { color: 'red', scope: 'dome', panel: 3, led: middle, fixed: false };
+  const lit = renderTest(panel, test, [], 0);
+  assert.deepEqual(lit[middle - 1], [1, 0, 0]);
+  assert.equal(lit.filter((c) => String(c) === '0,0,0').length, ring.length);
+  const alone = renderTest(panel, { ...test, scope: 'led' }, [], 0);
+  assert.equal(alone.filter((c) => Math.max(...c) > 0).length, ring.length + 1);
+  assert.ok(renderTest(dome.panels[0], { ...test, scope: 'led' }, [], 0).flat().every((v) => v === 0));
+  const list = [{ panel: 1, led: 9, colors: COLORS }, { panel: 2, led: 1, colors: COLORS }];
+  const repaired = renderTest(dome.panels[0], { ...test, scope: 'broken' }, list, 0);
+  assert.deepEqual(repaired.flatMap((c, i) => (c[0] ? [i + 1] : [])), [9]);
 });

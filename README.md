@@ -66,6 +66,21 @@ Camera: scroll to step back or move in, drag to look around, right-drag or W A S
 
 Other patterns: **Outputs** gives each output one color, **Sweep** moves a band across the dome, **Chase** runs a dot along each wire, and **Solid** lights every LED (the most power).
 
+### Broken LEDs
+
+The **Broken LEDs** screen lights the dome in one color at a time so faults stand out.
+
+1. Click roughly where the bad LED is on the model. On the dome, the LEDs around the selected one go dark. Use the arrow keys to move until they surround the bad one.
+2. Choose **Turn off**, or mark the colors that don't work. An LED with broken red goes dark whenever it is asked for any red, and otherwise works normally.
+3. After a repair, choose **Broken** to light only the LEDs on the list, and click **Works** on the ones that are fixed.
+4. **Save**, then restart LX Studio. In TouchDesigner, press Reload on the Glome.
+
+This screen shows faults as they are. **Apply fixes** shows what everything else will show.
+
+Keys: arrows move to the next LED, [ ] follow the wire, R G B mark a broken color, X turns the LED off.
+
+The list is `broken` in `glome-config.json`. LEDs count from 1 along the panel's wire, so it stays right if the panel moves to another output. The mapper, LX Studio and TouchDesigner each apply it as the last step before sending, so patterns don't need to know about it. Leave the PixLite's own Null Pixels at 0: it would shift every LED on that output along by one.
+
 
 ## TouchDesigner
 
