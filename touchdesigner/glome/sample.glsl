@@ -1,0 +1,35 @@
+// Gives each LED the average color of the patch of sphere around it.
+//
+// The LEDs are far apart, so reading one pixel each would make fine detail flicker and edges jump from LED
+// to LED. Instead each LED takes many samples from a disc, weighted towards the middle.
+
+#include "../sphere_glsl"
+
+const int SAMPLES = 48;
+const float GOLDEN_ANGLE = 2.39996323;
+
+void main() {
+	const uint id = TDIndex();
+	if (id >= TDNumElements())
+		return;
+
+	vec3 direction = TDIn_direction();
+	float radius = max(uRadius, 0.001) * TDIn_spacing();
+
+	vec3 side = normalize(cross(direction, abs(direction.y) < 0.9 ? vec3(0, 1, 0) : vec3(1, 0, 0)));
+	vec3 other = cross(direction, side);
+
+	vec3 total = vec3(0.0);
+	float weights = 0.0;
+	for (int i = 0; i < SAMPLES; i++) {
+		// A sunflower spiral covers the disc evenly.
+		float r = sqrt((float(i) + 0.5) / float(SAMPLES));
+		float angle = float(i) * GOLDEN_ANGLE;
+		vec3 heading = cos(angle) * side + sin(angle) * other;
+		vec3 point = direction * cos(r * radius) + heading * sin(r * radius);
+		float weight = 1.0 - r * r;
+		total += weight * textureLod(sSphere, sphereUV(point), 0.0).rgb;
+		weights += weight;
+	}
+	Color[id] = vec4(total / weights * TDIn_on(), 1.0);
+}
