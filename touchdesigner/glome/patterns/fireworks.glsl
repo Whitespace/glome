@@ -11,6 +11,7 @@ uniform float uSize;    // how far a burst spreads from its middle, in radians
 uniform float uType;    // 0 for a mix, otherwise only one of the types below
 uniform float uSparkle; // how white and bright the sparkling ones get, from 0 to 1
 uniform float uWormhole; // seconds since the wormhole's shot was launched, or below 0 when there isn't one
+uniform float uDensity; // how many of the wormhole's cells fit between you and the dome
 
 #include "../../sphere_glsl"
 #include "../../random_glsl"
@@ -415,43 +416,132 @@ ivec3 voronoiCell(vec3 point, out float face) {
 	return base + owner;
 }
 
+// The wormhole is a tube of radius 1 that you fly along, faster and faster: SPEED radii a second at first, growing at
+// QUICKEN. Its stripes get longer further in. That keeps them from passing more than about 2.6 times a second, where
+// they would stop being pulses and turn into flicker, while the speed itself goes up ninefold.
+const float SPEED = 0.9;
+const float QUICKEN = 0.22;
+const float PULSES = 0.8; // stripes a second at first
+const float PULSES_QUICKEN = 0.118;
+
+/** How many stripes there are up to a place in the tube. */
+float stripes(float place) {
+	return PULSES / PULSES_QUICKEN * pow(max(place, 0.01) * QUICKEN / SPEED, PULSES_QUICKEN / QUICKEN);
+}
+
+/** Where the middle of the tube is, across from a straight line. */
+vec2 tubeMiddle(float place) {
+	return vec2(1.8 * sin(0.22 * place), 2.4 * sin(0.17 * place + 1.0));
+}
+
+/** How the tube has curved away from the way you are heading, at a depth in front of you or behind you. */
+vec2 tubeCurve(float place, float depth) {
+	vec2 slope = vec2(1.8 * 0.22 * cos(0.22 * place), 2.4 * 0.17 * cos(0.17 * place + 1.0));
+	return tubeMiddle(place + depth) - tubeMiddle(place) - slope * depth;
+}
+
+/** How much of a stripe from `from` to `to` is seen at a phase, with edges as soft as `blur`. */
+float stripe(float phase, float from, float to, float blur) {
+	float middle = 0.5 * (from + to);
+	float off = abs(fract(phase - middle + 0.5) - 0.5);
+	return smoothstep(blur, -blur, off - 0.5 * (to - from));
+}
+
 /**
- * Inside the wormhole. Space is packed with solid cells of light, dark where their faces meet, and the dome is a
- * curved slice through them. Only the slice is ever lit, but flying it through the cells shows how they are built.
+ * Inside the wormhole: a long curving tube with stripes around it, some of light, some of shadow and some clear.
  *
- * What gives the speed is how fast faces cross the dome. That can only go so far before it is just flicker, so the
- * cells also grow longer in the direction of travel, and the last of the acceleration comes from that.
+ * Through the clear ones you see that space is packed with solid cells of light, dark where their faces meet. The
+ * dome is a curved slice through those. Only the slice is ever lit, but flying it through them shows how they are built.
  */
 vec3 hyperspace(vec3 direction, vec3 middle, vec3 side, vec3 above, float t) {
-	const float RATE = 0.19;
-	float travelled = 0.45 * exp(RATE * t) / RATE; // in cells: about half of one a second at first, three at the end
-	float longer = exp(0.13 * t);
+	vec3 ray = vec3(dot(direction, side), dot(direction, above), dot(direction, middle));
+	float place = SPEED / QUICKEN * exp(QUICKEN * t);
+	float rush = smoothstep(2.0, 9.5, t);
 
-	// Steer gently, as if following a bend.
-	float steer = smoothstep(1.5, 4.0, t) * smoothstep(10.0, 8.0, t);
-	vec3 ahead = normalize(middle + steer * (0.35 * sin(0.9 * t) * side + 0.22 * sin(1.3 * t + 1.0) * above));
-	side = normalize(side - ahead * dot(side, ahead));
-	above = cross(side, ahead);
+	// Follow the ray until it leaves the tube, so that a bend hides whatever is behind it.
+	float far = 0.7;
+	float near = 0.0;
+	float outside = 0.0;
+	float inside = -1.0;
+	for (int i = 0; i < 40; i++) {
+		vec3 at = ray * far;
+		outside = length(at.xy - tubeCurve(place, at.z)) - 1.0;
+		if (outside > 0.0)
+			break;
+		near = far;
+		inside = outside;
+		far *= 1.13;
+	}
+	float depth = ray.z * (outside > 0.0 ? mix(near, far, inside / (inside - outside)) : far);
 
-	const float RADIUS = 1.5; // of the dome, in cells
-	vec3 point = RADIUS * vec3(dot(direction, side), dot(direction, above), dot(direction, ahead) / longer);
+	// Far off the stripes are finer than the LEDs, so they blend together there.
+	float phase = stripes(place + depth);
+	float per = abs(stripes(place + depth + 0.05) - phase) / 0.05;
+	float blur = max(0.03, 0.03 * per * (1.0 + depth * depth));
+	float clear = smoothstep(0.6, 0.2, blur);
+	blur = min(blur, 0.25);
+	float lit = mix(0.25, stripe(phase, 0.0, 0.25, blur), clear);
+	float shadow = mix(0.3, stripe(phase, 0.5, 0.78, blur), clear);
+	float haze = exp(-0.06 * max(depth, 0.0));
+
+	// The cells.
+	float travelled = 0.3 * exp(0.17 * t) / 0.17;
+	vec3 point = uDensity * vec3(ray.xy, ray.z * exp(-0.13 * t));
 	float face;
 	ivec3 cell = voronoiCell(point + vec3(3.5, 7.5, travelled), face);
 	vec3 chance = random3(cell + 991);
-
-	// Some cells are shadow, some are bright, and most are in between.
-	float level = chance.x < 0.25 ? 0.0 : mix(0.03, 0.26, chance.y * chance.y);
-	float wall = smoothstep(0.045, 0.12, face);
-	float rush = smoothstep(2.0, 9.5, t);
+	float level = chance.x < 0.25 ? 0.0 : mix(0.03, 0.2, chance.y * chance.y);
+	float wall = smoothstep(0.03, 0.1, face / sqrt(max(uDensity, 0.1)));
 	float warm = clamp(1.4 * chance.z - 0.6 + 0.4 * rush, 0.0, 1.0);
 	vec3 color = mix(vec3(0.0, 0.12, 1.0), vec3(0.45, 0.0, 1.0), smoothstep(0.0, 0.4, warm));
 	color = mix(color, vec3(1.0, 0.04, 0.3), smoothstep(0.4, 0.9, warm));
+	color *= level * wall;
 
-	// The light at the end takes over the whole sky, still broken up by the faces.
-	float away = geodesic(direction, ahead);
-	float reach = 0.12 + 0.1 * rush + 2.6 * pow(clamp((t - 8.0) / 2.0, 0.0, 1.0), 5.0);
-	vec3 light = mix(vec3(0.3, 0.55, 1.0), vec3(1.0), rush) * (0.25 + 1.2 * rush) * exp(-pow(away / reach, 2.0));
-	return (color * level * (1.0 + 0.4 * rush) + light) * wall;
+	// The stripes go over them.
+	color *= 1.0 - shadow;
+	color = mix(color, mix(vec3(0.1, 0.45, 1.0), vec3(0.7, 0.75, 1.0), rush) * mix(0.45, 0.9, rush) * haze * mix(0.3, 1.0, wall), lit);
+
+	// The light at the end of the tube. Finally it comes down the tube to meet you, and goes right past.
+	float front = mix(9.0, -6.5, pow(clamp((t - 8.5) / 1.45, 0.0, 1.0), 1.5));
+	float light = smoothstep(front, front + 5.0, depth) * mix(0.25, 1.4, rush);
+	return color + mix(vec3(0.3, 0.55, 1.0), vec3(1.0), rush) * light;
+}
+
+/**
+ * Tendrils that grow out of the burst, reach past you and close around you. The result is how far a point is from the
+ * nearest one, below 0 inside; `along` is how far it is towards that one's tip, from 0 to 1.
+ *
+ * Each grows along its own path and stays where it has grown, except for a sway that travels out to the tip.
+ */
+float tendrils(float away, float turning, uint seed, float t, out float along) {
+	const int ARMS = 5;
+	float nearest = 1e3;
+	along = 0.0;
+	for (int i = 0; i < ARMS; i++) {
+		uint one = seed + 32u + uint(i) * 8u;
+		float late = 0.35 * random(one);
+		float grown = max(0.0, t - late) / (1.75 - late);
+		// Feeling its way at first, then a lunge.
+		float tip = 0.1 + 0.55 * smoothstep(0.0, 0.45, grown) + 3.6 * grown * grown * grown;
+		float part = away / tip;
+		float root = 2.0 * SPHERE_PI * (float(i) + 0.6 * random(one + 1u)) / float(ARMS);
+		float bend = mix(0.5, 1.3, random(one + 2u)) * (random(one + 3u) < 0.5 ? -1.0 : 1.0);
+		float sway = 0.28 * smoothstep(0.0, 0.8, away) * sin(4.0 * away - 7.0 * t + 6.3 * random(one + 4u));
+		// The tip curls before the rest straightens out behind it.
+		float path = root + bend * away * exp(-0.6 * away) + sway + 0.35 * sign(bend) * pow(min(part, 1.0), 6.0);
+		float aside = abs(mod(turning - path + SPHERE_PI, 2.0 * SPHERE_PI) - SPHERE_PI);
+
+		// Thick where it is close to you, and swelling until they all meet.
+		float thick = (0.03 + 0.11 * sin(min(away, 0.5 * SPHERE_PI))) * mix(0.8, 1.2, random(one + 5u));
+		thick *= sqrt(max(0.0, 1.0 - part * part));
+		thick += 1.3 * smoothstep(1.1, 1.85, t) * smoothstep(1.0, 0.8, part);
+		float gap = part < 1.0 ? min(aside, 0.5 * SPHERE_PI) * max(sin(away), 0.05) - thick : length(vec2(away - tip, aside * sin(away)));
+		if (gap < nearest) {
+			nearest = gap;
+			along = min(part, 1.0);
+		}
+	}
+	return nearest;
 }
 
 /** A shot that tears the sky open. Everything is pulled in, you included, and then it never happened. */
@@ -481,20 +571,14 @@ vec3 wormhole(vec3 direction) {
 	float t = uWormhole - WORMHOLE_CLIMB;
 	float turning = atan(heading.y, heading.x);
 
-	// Arms of the other side grow out of the burst. They widen as they come towards you, reach past you, and close.
-	const float ARMS = 4.0;
-	float tip = 0.12 + 3.6 * pow(t / 1.6, 2.2);
-	float spread = 0.5 + 0.7 * smoothstep(0.9, 1.75, t);
-	float taper = 1.0 - smoothstep(0.35, 1.0, away / tip);
-	float curl = 1.1 * log(away + 0.12) - 1.6 * t;
-	float aside = abs(fract((turning + curl) / (2.0 * SPHERE_PI) * ARMS) - 0.5) * 2.0; // 0 along the middle of an arm, 1 half way to the next
-	float beyond = (aside - spread * sqrt(taper)) * SPHERE_PI / ARMS * max(sin(away), 0.0);
-	if (taper <= 0.0)
-		beyond = max(beyond, away - tip);
+	float along;
+	float beyond = tendrils(away, turning, seed, t, along);
 	// They all come out of one hole.
-	beyond = min(beyond, away - radians(9.0) * (1.0 - exp(-6.0 * t)));
+	beyond = min(beyond, away - radians(6.0) * (1.0 - exp(-6.0 * t)));
 
 	vec3 color = vec3(0.0);
+	if (direction.y < -0.1)
+		return color; // no LEDs down there, and what follows is slow
 	if (beyond < 0.0 || t > 2.0) {
 		color = hyperspace(direction, middle, side, above, t);
 	} else {
@@ -506,9 +590,11 @@ vec3 wormhole(vec3 direction) {
 			color = fireworks(middle * cos(from) + (side * cos(wound) + above * sin(wound)) * sin(from));
 	}
 	if (t < 2.0) {
-		// The arms arrive as solid light, brightest at the edges, which then clears to show what is inside.
-		float edge = beyond > 0.0 ? beyond / radians(2.0) : beyond / mix(0.7, 0.12, smoothstep(0.7, 1.5, t));
-		color += vec3(0.25, 0.3, 1.0) * exp(-edge * edge) * smoothstep(0.0, 0.1, t) * smoothstep(1.9, 1.3, t);
+		// They are solid light, with pulses running out to the tips, until it clears to show what is inside.
+		float edge = beyond > 0.0 ? beyond / radians(2.0) : beyond / mix(0.7, 0.12, smoothstep(1.0, 1.7, t));
+		float pulse = pow(0.5 + 0.5 * sin(9.0 * sqrt(away) - 13.0 * t), 2.0);
+		float glow = mix(0.05, 0.6, max(pulse * 0.7, pow(along, 5.0)));
+		color += mix(vec3(0.2, 0.1, 1.0), vec3(0.5, 0.6, 1.0), glow) * glow * exp(-edge * edge) * smoothstep(0.0, 0.1, t) * smoothstep(2.0, 1.5, t);
 	}
 	return color + vec3(8.0) * exp(-t / 0.04) * exp(-pow(away / 0.12, 2.0));
 }
