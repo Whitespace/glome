@@ -416,28 +416,29 @@ ivec3 voronoiCell(vec3 point, out float face) {
 	return base + owner;
 }
 
-// The wormhole is a tube of radius 1 that you fly along, faster and faster: SPEED radii a second at first, growing at
-// QUICKEN. Its stripes get longer further in. That keeps them from passing more than about 2.6 times a second, where
-// they would stop being pulses and turn into flicker, while the speed itself goes up ninefold.
-const float SPEED = 0.9;
-const float QUICKEN = 0.22;
-const float PULSES = 0.8; // stripes a second at first
-const float PULSES_QUICKEN = 0.118;
+// The trip goes through three tubes of radius 1, one after another and each faster than the last. Things in a tube get
+// longer the further in they are, so that what you meet keeps coming at a rate you can only just take in.
+const float QUICKEN = 0.3;  // how fast speed grows
+const float SHORTEN = 0.12; // how fast the rate of everything passing grows
 
-/** How many stripes there are up to a place in the tube. */
-float stripes(float place) {
-	return PULSES / PULSES_QUICKEN * pow(max(place, 0.01) * QUICKEN / SPEED, PULSES_QUICKEN / QUICKEN);
+struct Tube {
+	float from;   // when you enter it
+	float speed;  // radii a second at first
+	float pulses; // hoops a second at first. Whole hoops darken most of the dome, so they stay under 3.
+	float place;  // how far in you are
+	float hue;
+};
+
+/** How many hoops there are up to a place in a tube. */
+float hoops(Tube tube, float place) {
+	return tube.pulses / SHORTEN * pow(max(place, 0.01) * QUICKEN / tube.speed, SHORTEN / QUICKEN);
 }
 
-/** Where the middle of the tube is, across from a straight line. */
-vec2 tubeMiddle(float place) {
-	return vec2(1.8 * sin(0.22 * place), 2.4 * sin(0.17 * place + 1.0));
-}
-
-/** How the tube has curved away from the way you are heading, at a depth in front of you or behind you. */
-vec2 tubeCurve(float place, float depth) {
-	vec2 slope = vec2(1.8 * 0.22 * cos(0.22 * place), 2.4 * 0.17 * cos(0.17 * place + 1.0));
-	return tubeMiddle(place + depth) - tubeMiddle(place) - slope * depth;
+/** Where the middle of the tube is, across from a straight line. The bends are as hard as the hoops are close. */
+vec2 tubeMiddle(Tube tube, float place) {
+	float turn = 1.1 * hoops(tube, place) + 40.0 * tube.hue;
+	float size = 0.5 * place * QUICKEN / (tube.pulses * pow(max(place, 0.01) * QUICKEN / tube.speed, SHORTEN / QUICKEN));
+	return size * vec2(sin(turn), 0.8 * sin(0.73 * turn + 1.0));
 }
 
 /** How much of a stripe from `from` to `to` is seen at a phase, with edges as soft as `blur`. */
@@ -448,63 +449,92 @@ float stripe(float phase, float from, float to, float blur) {
 }
 
 /**
- * Inside the wormhole: a long curving tube with stripes around it, some of light, some of shadow and some clear.
+ * Inside the wormhole: a tube that bends hard, its wall covered in panels of light that hurtle past, with hoops of
+ * shadow around it.
  *
- * Through the clear ones you see that space is packed with solid cells of light, dark where their faces meet. The
- * dome is a curved slice through those. Only the slice is ever lit, but flying it through them shows how they are built.
+ * The panels are staggered, so any one spot changes far faster than the dome as a whole does. That is what makes it
+ * overwhelming without being a strobe light. Between them you see that space is packed with solid cells, dark where
+ * their faces meet. The dome is a curved slice through those, and flying it through them shows how they are built.
  */
 vec3 hyperspace(vec3 direction, vec3 middle, vec3 side, vec3 above, float t) {
+	Tube tube = t < 4.0 ? Tube(0.0, 4.5, 1.5, 0.0, 0.62) : t < 7.0 ? Tube(4.0, 11.0, 1.9, 0.0, 0.93) : Tube(7.0, 17.0, 2.1, 0.0, 0.45);
+	float inside = t - tube.from;
+	float speed = tube.speed * exp(QUICKEN * inside);
+	tube.place = speed / QUICKEN;
+	float rush = smoothstep(1.0, 9.5, t);
+
+	// It shakes, and it banks into the bends.
+	float rattle = mix(0.008, 0.035, rush) + 0.08 * exp(-6.0 * inside) * step(1.0, t);
+	vec2 shake = rattle * vec2(sin(61.0 * t) + sin(37.0 * t + 1.0), sin(53.0 * t + 2.0) + sin(29.0 * t));
+	float bank = 0.7 * sin(1.1 * hoops(tube, tube.place) + 40.0 * tube.hue);
 	vec3 ray = vec3(dot(direction, side), dot(direction, above), dot(direction, middle));
-	float place = SPEED / QUICKEN * exp(QUICKEN * t);
-	float rush = smoothstep(2.0, 9.5, t);
+	ray.xy = mat2(cos(bank), sin(bank), -sin(bank), cos(bank)) * ray.xy + shake * ray.z;
+	ray = normalize(vec3(ray.xy, ray.z - dot(shake, ray.xy)));
 
 	// Follow the ray until it leaves the tube, so that a bend hides whatever is behind it.
+	vec2 here = tubeMiddle(tube, tube.place);
+	vec2 slope = (tubeMiddle(tube, tube.place + 0.1) - tubeMiddle(tube, tube.place - 0.1)) / 0.2;
 	float far = 0.7;
 	float near = 0.0;
-	float outside = 0.0;
-	float inside = -1.0;
+	float gap = 0.0;
+	float before = -1.0;
 	for (int i = 0; i < 40; i++) {
 		vec3 at = ray * far;
-		outside = length(at.xy - tubeCurve(place, at.z)) - 1.0;
-		if (outside > 0.0)
+		gap = length(at.xy - (tubeMiddle(tube, tube.place + at.z) - here - slope * at.z)) - 1.0;
+		if (gap > 0.0)
 			break;
 		near = far;
-		inside = outside;
+		before = gap;
 		far *= 1.13;
 	}
-	float depth = ray.z * (outside > 0.0 ? mix(near, far, inside / (inside - outside)) : far);
+	vec3 at = ray * (gap > 0.0 ? mix(near, far, before / (before - gap)) : far);
+	float depth = at.z;
+	vec2 across = at.xy - (tubeMiddle(tube, tube.place + depth) - here - slope * depth);
 
-	// Far off the stripes are finer than the LEDs, so they blend together there.
-	float phase = stripes(place + depth);
-	float per = abs(stripes(place + depth + 0.05) - phase) / 0.05;
-	float blur = max(0.03, 0.03 * per * (1.0 + depth * depth));
-	float clear = smoothstep(0.6, 0.2, blur);
-	blur = min(blur, 0.25);
-	float lit = mix(0.25, stripe(phase, 0.0, 0.25, blur), clear);
-	float shadow = mix(0.3, stripe(phase, 0.5, 0.78, blur), clear);
-	float haze = exp(-0.06 * max(depth, 0.0));
+	// Everything smears by how far it moves in a frame, and blends together where it is finer than the LEDs.
+	float hoop = hoops(tube, tube.place + depth);
+	float per = abs(hoops(tube, tube.place + depth + 0.05) - hoop) / 0.05;
+	float smear = per * (0.02 * (1.0 + depth * depth) + speed / 120.0);
+
+	// Panels, in rows along the tube. Every row runs at its own pace.
+	const float ROWS = 14.0;
+	float around = atan(across.y, across.x) / (2.0 * SPHERE_PI) * ROWS;
+	float row = floor(around);
+	uint lane = uint(int(mod(row, ROWS))) * 1031u + uint(tube.hue * 100.0) * 65537u;
+	float pace = mix(2.0, 3.6, random(lane));
+	float run = hoop * pace + 50.0 * random(lane + 1u);
+	uint panel = lane + uint(int(floor(run)) + 512) * 17u;
+	float blur = clamp(smear * pace, 0.04, 0.5);
+	float shape = stripe(run, 0.06, 0.94, blur) * smoothstep(0.0, 0.12, 0.5 - abs(around - row - 0.5));
+	float level = random(panel + 2u);
+	level = level < 0.5 ? 0.0 : mix(0.04, 0.5, pow(2.0 * level - 1.0, 1.5)) * (1.0 + rush);
+	level = mix(level * shape, 0.14, smoothstep(0.35, 0.5, blur));
+	float hue = tube.hue + mix(0.12, 0.3, rush) * (2.0 * random(panel + 3u) - 1.0);
+	vec3 wall = TDHSVToRGB(vec3(fract(hue), random(panel + 4u) < 0.15 ? 0.25 : 0.95, 1.0));
 
 	// The cells.
-	float travelled = 0.3 * exp(0.17 * t) / 0.17;
+	float travelled = 0.9 * exp(0.16 * t) / 0.16;
 	vec3 point = uDensity * vec3(ray.xy, ray.z * exp(-0.13 * t));
 	float face;
 	ivec3 cell = voronoiCell(point + vec3(3.5, 7.5, travelled), face);
 	vec3 chance = random3(cell + 991);
-	float level = chance.x < 0.25 ? 0.0 : mix(0.03, 0.2, chance.y * chance.y);
-	float wall = smoothstep(0.03, 0.1, face / sqrt(max(uDensity, 0.1)));
-	float warm = clamp(1.4 * chance.z - 0.6 + 0.4 * rush, 0.0, 1.0);
-	vec3 color = mix(vec3(0.0, 0.12, 1.0), vec3(0.45, 0.0, 1.0), smoothstep(0.0, 0.4, warm));
-	color = mix(color, vec3(1.0, 0.04, 0.3), smoothstep(0.4, 0.9, warm));
-	color *= level * wall;
+	float edge = smoothstep(0.03, 0.1, face / sqrt(max(uDensity, 0.1)));
+	vec3 color = TDHSVToRGB(vec3(fract(tube.hue + 0.5 * chance.z), 1.0, 1.0)) * (chance.x < 0.3 ? 0.0 : mix(0.02, 0.15, chance.y * chance.y)) * edge;
 
-	// The stripes go over them.
-	color *= 1.0 - shadow;
-	color = mix(color, mix(vec3(0.1, 0.45, 1.0), vec3(0.7, 0.75, 1.0), rush) * mix(0.45, 0.9, rush) * haze * mix(0.3, 1.0, wall), lit);
+	// Panels go over the cells, and hoops of light and shadow over both.
+	color = mix(color, wall * level * mix(0.35, 1.0, edge), clamp(level * 12.0, 0.0, 1.0));
+	float ring = clamp(smear, 0.03, 0.3);
+	float sharp = smoothstep(0.5, 0.2, smear);
+	color *= 1.0 - 0.9 * mix(0.3, stripe(hoop, 0.45, 0.75, ring), sharp);
+	color += mix(TDHSVToRGB(vec3(tube.hue, 0.5, 1.0)), vec3(1.0), 0.5) * 0.5 * mix(0.1, stripe(hoop, 0.0, 0.1, ring), sharp);
 
-	// The light at the end of the tube. Finally it comes down the tube to meet you, and goes right past.
-	float front = mix(9.0, -6.5, pow(clamp((t - 8.5) / 1.45, 0.0, 1.0), 1.5));
-	float light = smoothstep(front, front + 5.0, depth) * mix(0.25, 1.4, rush);
-	return color + mix(vec3(0.3, 0.55, 1.0), vec3(1.0), rush) * light;
+	// The light at the end of the tube. You burst through it into the next one, or out into nothing for a moment.
+	float leave = t < 4.0 ? (t - 3.65) / 0.35 : t < 7.0 ? 0.0 : (t - 8.9) / 1.05;
+	float front = mix(14.0, -6.5, pow(clamp(leave, 0.0, 1.0), 1.5));
+	color += mix(vec3(0.3, 0.55, 1.0), vec3(1.0), rush) * smoothstep(front, front + 5.0, depth) * mix(0.4, 1.4, rush);
+	if (t > 6.65 && t < 7.0)
+		color = vec3(1.0) * exp(-pow(geodesic(direction, middle) / 0.07, 2.0)); // one star ahead, and silence
+	return color;
 }
 
 /**
