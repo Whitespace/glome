@@ -24,9 +24,25 @@ const vec3 GOLD = vec3(1.0, 0.5, 0.1);
 
 const int CLASSIC = 1;
 const int WATERFALL = 2; // gold, falling a long way and carried off by the wind
-const int WHIZZING = 3;  // stars that tear about in loops under their own power
+const int WHIZZING = 3;  // stars that catch light and tear about under their own power
 const int POPPING = 4;   // every star bursts again
 const int SHAPE = 5;     // a heart, a smile or a planet
+
+// Shapes only burst where they can be read: nothing cut off, and corners on LEDs instead of in the gaps between
+// panels. These were found by trying the whole dome against the LED positions. Each is the elevation, the turn, the
+// size and the tilt, in degrees. A smile always fits inside one panel.
+const vec4 HEARTS[12] = vec4[](
+	vec4(33, 45, 16, 0), vec4(33, 134, 16, 0), vec4(33, 224, 16, 0), vec4(33, 316, 16, 0), vec4(69, 0, 16, 0), vec4(69, 181, 16, 0),
+	vec4(83, 184, 31, 0), vec4(51, 143, 31, 0), vec4(53, 220, 31, 0), vec4(63, 44, 31, 0), vec4(49, 316, 31, -11.5), vec4(43, 0, 25, 0)
+);
+const vec4 SMILES[10] = vec4[](
+	vec4(33, 45, 14.5, 0), vec4(33, 134, 14.5, 0), vec4(33, 227, 14.5, 0), vec4(33, 316, 14.5, 0), vec4(67, 0, 14.5, 0), vec4(67, 179, 14.5, 0),
+	vec4(31, 0, 12.5, 0), vec4(31, 181, 12.5, 0), vec4(59, 92, 12.5, 0), vec4(59, 272, 12.5, 0)
+);
+const vec4 PLANETS[8] = vec4[](
+	vec4(69, 188, 29, 0), vec4(69, 0, 29, 8.6), vec4(33, 325, 20, 0), vec4(37, 216, 20, 0),
+	vec4(33, 146, 20, -8.6), vec4(37, 38, 20, -8.6), vec4(61, 273, 23, 17.2), vec4(57, 87, 23, -17.2)
+);
 
 /** 1 in the middle, easing to 0 at a distance of 1. */
 float soften(float x) {
@@ -48,47 +64,56 @@ vec2 flight(vec2 heading, vec2 momentum, vec2 pull, float t) {
 	return heading * reach + momentum * slowed + pull * (t - slowed);
 }
 
-/** Where a whizzing star is: a short burst outwards, then drunken loops that wander off along `heading`. */
-vec2 whizz(vec2 heading, float loop, float spin, float phase, float t) {
-	float angle = phase + spin * t + 1.6 * sin(2.7 * t + phase * 3.0);
-	float grown = smoothstep(0.05, 0.6, t);
-	return heading * (0.4 * (1.0 - exp(-6.0 * t)) + 0.35 * t) + loop * grown * vec2(cos(angle), sin(angle));
+/**
+ * Where a whizzing star is. It coasts out of the burst, catches light at `lit`, and has to get itself moving.
+ * `straight` is how much of its speed goes along `aim`; the rest goes into loops.
+ */
+vec2 whizz(vec2 coast, vec2 aim, float straight, float loop, float phase, float wander, float top, float lit, float t) {
+	float burning = max(0.0, t - lit);
+	float flown = top * (burning - (1.0 - exp(-1.8 * burning)) / 1.8);
+	float angle = phase + flown * sqrt(1.0 - straight * straight) / abs(loop) + wander * (sin(5.0 * flown + phase * 2.0) - sin(phase * 2.0));
+	return coast * (1.0 - exp(-4.5 * t)) + aim * straight * flown + loop * vec2(sin(angle) - sin(phase), cos(phase) - cos(angle));
 }
 
-/** Point `i` of `count` on a shape about 1 across from its middle. `part` is which piece of it, or -1 to leave it out. */
-vec2 shapePoint(int shape, int i, int count, out int part) {
-	part = 0;
-	float turn = 2.0 * SPHERE_PI * float(i) / float(count);
+float toSegment(vec2 point, vec2 a, vec2 b) {
+	vec2 along = b - a;
+	return distance(point, a + along * clamp(dot(point - a, along) / max(dot(along, along), 1e-8), 0.0, 1.0));
+}
+
+/** Distance to the lines of a shape that reaches about 1 from its middle. The second one is for the planet's ring. */
+vec2 toShape(int shape, vec2 point) {
+	float near = 1e3;
 	if (shape == 0) { // heart
-		float x = sin(turn);
-		return vec2(16.0 * x * x * x, 13.0 * cos(turn) - 5.0 * cos(2.0 * turn) - 2.0 * cos(3.0 * turn) - cos(4.0 * turn) + 2.0) / 16.0;
+		vec2 last = vec2(0.0, 7.0 / 16.0);
+		for (int i = 1; i <= 48; i++) {
+			float turn = 2.0 * SPHERE_PI * float(i) / 48.0;
+			float x = sin(turn);
+			vec2 next = vec2(16.0 * x * x * x, 13.0 * cos(turn) - 5.0 * cos(2.0 * turn) - 2.0 * cos(3.0 * turn) - cos(4.0 * turn) + 2.0) / 16.0;
+			near = min(near, toSegment(point, last, next));
+			last = next;
+		}
+		return vec2(near, 1e3);
 	}
 	if (shape == 1) { // smile
-		int face = count / 2, eyes = 8;
-		if (i < face) {
-			turn = 2.0 * SPHERE_PI * float(i) / float(face);
-			return vec2(cos(turn), sin(turn));
-		}
-		i -= face;
-		if (i < eyes) {
-			turn = 2.0 * SPHERE_PI * float(i) / 4.0;
-			return vec2(i < 4 ? -0.36 : 0.36, 0.32) + vec2(0.05, 0.11) * vec2(cos(turn), sin(turn));
-		}
-		turn = SPHERE_PI * mix(1.1, 1.9, float(i - eyes) / float(count - face - eyes - 1));
-		return 0.6 * vec2(cos(turn), sin(turn));
+		vec2 mirrored = vec2(abs(point.x), point.y);
+		float face = abs(length(point) - 1.0);
+		float eye = (length((mirrored - vec2(0.36, 0.32)) / vec2(0.06, 0.14)) - 1.0) * 0.06;
+		vec2 corner = 0.6 * vec2(cos(0.1 * SPHERE_PI), -sin(0.1 * SPHERE_PI));
+		float mouth = atan(-mirrored.y, mirrored.x) > 0.1 * SPHERE_PI ? abs(length(point) - 0.6) : distance(mirrored, corner);
+		return vec2(min(face, min(max(eye, 0.0), mouth)), 1e3);
 	}
 	// planet
-	int ball = count * 2 / 5;
-	if (i < ball) {
-		turn = 2.0 * SPHERE_PI * float(i) / float(ball);
-		return 0.5 * vec2(cos(turn), sin(turn));
+	point = vec2(0.94 * point.x + 0.34 * point.y, 0.94 * point.y - 0.34 * point.x);
+	vec2 last = vec2(1.15, 0.0);
+	for (int i = 1; i <= 48; i++) {
+		float turn = 2.0 * SPHERE_PI * float(i) / 48.0;
+		vec2 next = vec2(1.15 * cos(turn), 0.3 * sin(turn));
+		// Leave out the part of the ring that is behind the ball.
+		if (next.y < 0.01 || length(next) > 0.56)
+			near = min(near, toSegment(point, last, next));
+		last = next;
 	}
-	part = 1;
-	turn = 2.0 * SPHERE_PI * float(i - ball) / float(count - ball);
-	vec2 ring = vec2(1.15 * cos(turn), 0.3 * sin(turn));
-	if (ring.y > 0.0 && length(ring) < 0.56)
-		part = -1; // behind the ball
-	return mat2(0.94, 0.34, -0.34, 0.94) * ring;
+	return vec2(abs(length(point) - 0.5), near);
 }
 
 /** Where the shot is on its arc: 0 at launch, 1 at the top, 2 back at the horizon. */
@@ -107,10 +132,17 @@ vec3 firework(vec3 direction, uint seed, float age) {
 
 	float choice = random(seed + 16u);
 	int type = uType > 0.5 ? int(uType) : choice < 0.4 ? CLASSIC : choice < 0.62 ? WATERFALL : choice < 0.76 ? WHIZZING : choice < 0.9 ? POPPING : SHAPE;
-	if (type == SHAPE)
-		scale = max(scale, 1); // too few LEDs to make out a small one
+	int shape = int(random(seed + 17u) * 3.0);
+	vec4 spot = vec4(0.0);
+	if (type == SHAPE) {
+		scale = 1;
+		float any = random(seed + 18u);
+		spot = radians(shape == 0 ? HEARTS[int(any * 12.0)] : shape == 1 ? SMILES[int(any * 10.0)] : PLANETS[int(any * 8.0)]);
+	}
 
 	float size = uSize * float[](0.45, 1.0, 1.7)[scale] * mix(0.85, 1.15, random(seed + 14u));
+	if (type == SHAPE)
+		size = spot.z;
 	float star = STAR * float[](0.8, 1.0, 1.3)[scale];
 	float tempo = float[](1.25, 1.0, 0.8)[scale];
 	int stars = int[](50, 90, 140)[scale];
@@ -124,10 +156,16 @@ vec3 firework(vec3 direction, uint seed, float age) {
 	float climb = mix(1.3, 1.9, random(seed + 3u)); // seconds to the top
 	float height = radians(mix(45.0, 73.0, random(seed + 2u)));
 	float drift = mix(-0.2, 0.2, random(seed + 4u));
+	float turn = random(seed + 1u) * 2.0 * SPHERE_PI;
+	if (type == SHAPE) {
+		// Aim for the spot, and don't stray far from the top of the arc.
+		fuse = clamp(fuse, 0.9, 1.1);
+		height = (spot.x - radians(5.0)) / (fuse * (2.0 - fuse));
+		turn = spot.y;
+	}
 	vec2 end = arc(drift, height, fuse);
 
 	// Work on a flat map around the burst. Distances and directions from its middle are exact.
-	float turn = random(seed + 1u) * 2.0 * SPHERE_PI;
 	float elevation = radians(5.0) + end.y;
 	vec3 middle = vec3(cos(elevation) * cos(turn), sin(elevation), cos(elevation) * sin(turn));
 	vec3 side = normalize(cross(middle, vec3(0, 1, 0)));
@@ -153,25 +191,19 @@ vec3 firework(vec3 direction, uint seed, float age) {
 	}
 
 	float t = (age - fuse * climb) * tempo;
-	if (away > size * 1.4 + 0.8)
+	if (away > size * 1.6 + 0.8)
 		return vec3(0.0);
 
 	// One in ten glitters. The rest just fade, which is plenty against a dark sky.
-	bool glitters = type != SHAPE && random(seed + 11u) < 0.1;
+	bool glitters = random(seed + 11u) < 0.1;
 	float hue = random(seed + 8u);
 	vec3 color = type == WATERFALL ? GOLD : TDHSVToRGB(vec3(hue, 0.95, 1.0));
 	vec3 later = type == WATERFALL ? GOLD : TDHSVToRGB(vec3(fract(hue + mix(0.15, 0.5, random(seed + 9u))), 0.95, 1.0));
 
-	int shape = int(random(seed + 17u) * 3.0);
-	if (type == SHAPE) {
-		color = shape == 0 ? vec3(1.0, 0.03, 0.15) : shape == 1 ? vec3(1.0, 0.65, 0.0) : vec3(1.0, 0.35, 0.05);
-		later = shape == 2 ? vec3(0.1, 0.5, 1.0) : color; // the planet's ring
-		stars = 72;
-	} else if (type == WHIZZING) {
+	if (type == WHIZZING)
 		stars = int[](9, 14, 20)[scale];
-	} else if (type == POPPING) {
+	else if (type == POPPING)
 		stars = int[](10, 16, 24)[scale];
-	}
 
 	// The pop is small and over in an instant, so that the stars can be seen leaving it.
 	float flash = exp(-t / 0.025);
@@ -180,12 +212,12 @@ vec3 firework(vec3 direction, uint seed, float age) {
 
 	// Stars keep some of the speed the shot had. Gravity pulls a burst overhead away from you, not across the dome.
 	vec2 momentum = 0.5 * vec2(drift, 2.0 * height * (1.0 - fuse)) / climb;
-	vec2 fall = vec2(0.0, -(type == WATERFALL ? 0.25 : type == SHAPE ? 0.03 : 0.1) * cos(elevation));
+	vec2 fall = vec2(0.0, -(type == WATERFALL ? 0.25 : 0.1) * cos(elevation));
 
 	// One wind blows across the whole sky, slowly turning, stronger and weaker.
 	float bearing = 2.0 * SPHERE_PI * uPasses / 40.0;
 	vec3 blowing = vec3(cos(bearing), 0.0, sin(bearing)) * (0.1 + 0.05 * sin(2.0 * SPHERE_PI * uPasses / 8.0));
-	vec2 wind = vec2(dot(blowing, side), dot(blowing, above)) * (type == WATERFALL ? 1.7 : type == SHAPE ? 0.2 : 0.4);
+	vec2 wind = vec2(dot(blowing, side), dot(blowing, above)) * (type == WATERFALL ? 1.7 : 0.4);
 
 	// Thin, short streaks at first: they stay apart, so the burst opens up as a ring instead of a solid disc.
 	float open = smoothstep(0.0, 0.5, t);
@@ -194,10 +226,28 @@ vec3 firework(vec3 direction, uint seed, float age) {
 	float spin = random(seed + 10u) * 2.0 * SPHERE_PI;
 	float hot = exp(-t / 0.18);
 
+	if (type == SHAPE) {
+		color = shape == 0 ? vec3(1.0, 0.03, 0.15) : shape == 1 ? vec3(1.0, 0.65, 0.0) : vec3(1.0, 0.35, 0.05);
+		later = vec3(0.1, 0.5, 1.0); // the planet's ring
+		vec2 upright = vec2(cos(spot.w) * point.x + sin(spot.w) * point.y, cos(spot.w) * point.y - sin(spot.w) * point.x);
+		// It opens in the shape it will keep, streaking outwards, then goes out all at once.
+		float level = smoothstep(2.6, 1.5, t);
+		int echoes = t < 0.8 ? 4 : 1;
+		vec2 light = vec2(0.0);
+		for (int i = 0; i < echoes; i++) {
+			float grown = size * (1.0 - exp(-5.0 * max(0.001, t - 0.035 * float(i))));
+			float faded = 1.0 - float(i) / 4.0;
+			vec2 off = toShape(shape, upright / grown) * grown / radians(shape == 1 ? 1.5 : 1.7);
+			light = max(light, faded * faded * vec2(soften(off.x), soften(off.y)));
+		}
+		return total + (mix(color, vec3(1.0), hot) * light.x + mix(later, vec3(1.0), hot) * light.y) * level * (1.0 + 2.0 * hot);
+	}
+
 	for (int i = 0; i < stars; i++) {
-		uint one = seed + 64u + uint(i) * 8u;
+		uint one = seed + 64u + uint(i) * 16u;
 		float chance = random(one);
-		float life = type == WATERFALL ? mix(2.3, 3.4, chance) : type == SHAPE ? mix(2.2, 2.5, chance) : mix(1.5, 2.4, chance);
+		float lit = mix(0.35, 0.95, random(one + 6u)); // when a whizzing star catches
+		float life = type == WATERFALL ? mix(2.3, 3.4, chance) : type == WHIZZING ? lit + mix(1.5, 2.3, chance) : mix(1.5, 2.4, chance);
 		if (t > life)
 			continue;
 		float left = 1.0 - t / life;
@@ -210,25 +260,35 @@ vec3 firework(vec3 direction, uint seed, float age) {
 		vec2 thrown = size * mix(0.85, 1.05, random(one + 1u)) * pow(1.0 - z * z, 0.35) * outward;
 
 		if (type == WHIZZING) {
-			float loop = max(size * 0.13, radians(4.0)) * mix(0.7, 1.3, random(one + 1u));
-			float speed = mix(7.0, 12.0, random(one + 3u)) * (random(one + 4u) < 0.5 ? -1.0 : 1.0);
+			// No two fly alike: some go nearly straight, some corkscrew, and most can't make up their minds.
+			float way = angle + mix(-1.3, 1.3, random(one + 2u));
+			vec2 aim = vec2(cos(way), sin(way));
+			vec2 coast = 0.4 * size * mix(0.7, 1.2, random(one + 7u)) * outward;
+			float straight = mix(0.2, 0.98, random(one + 1u));
+			float loop = radians(mix(3.0, 8.0, random(one + 3u))) * (random(one + 4u) < 0.5 ? -1.0 : 1.0);
 			float phase = random(one + 5u) * 2.0 * SPHERE_PI;
-			vec2 heading = size * outward;
-			vec2 head = whizz(heading, loop, speed, phase, t) + wind * t;
-			if (distance(point, head) > loop * 3.5 + size * 0.3)
+			float wander = 1.6 * random(one + 8u);
+			float top = size * mix(0.7, 1.3, chance);
+			vec2 carried = fall * 0.6 + wind;
+			vec2 head = whizz(coast, aim, straight, loop, phase, wander, top, lit, t) + carried * (t - (1.0 - exp(-2.0 * t)) / 2.0);
+			if (distance(point, head) > size * 0.45 + 0.1)
 				continue;
 			// The trail curls behind it, so it takes a few straight pieces.
 			float ember = 0.0;
 			for (int j = 1; j <= 5; j++) {
 				float then = max(0.0, t - 0.06 * float(j));
-				vec2 tail = whizz(heading, loop, speed, phase, then) + wind * then;
+				vec2 tail = whizz(coast, aim, straight, loop, phase, wander, top, lit, then) + carried * (then - (1.0 - exp(-2.0 * then)) / 2.0);
 				vec2 along = tail - head;
 				float part = clamp(dot(point - head, along) / max(dot(along, along), 1e-8), 0.0, 1.0);
 				float fresh = 1.0 - (float(j - 1) + part) / 5.0;
 				ember = max(ember, fresh * fresh * soften(distance(point, head + along * part) / (star * 0.7)));
 				head = tail;
 			}
-			total += mix(color, vec3(1.0), 0.35 * ember) * ember * 1.6 * smoothstep(0.0, 0.25, left);
+			// Only glowing until it catches, then a flare and a sputtering burn.
+			float since = t - lit;
+			float burn = since < 0.0 ? 0.25 + 2.0 * hot : mix(0.25, 1.6, smoothstep(0.0, 0.3, since)) + 2.5 * exp(-since / 0.05);
+			burn *= mix(0.7, 1.0, random(one + 2u + uint(t * 30.0) * 7919u));
+			total += mix(color, vec3(1.0), max(hot, 0.35 * ember)) * ember * burn * smoothstep(0.0, 0.2, left);
 			continue;
 		}
 
@@ -256,17 +316,6 @@ vec3 firework(vec3 direction, uint seed, float age) {
 
 		float level = 1.1 * left * left;
 		vec3 glow = mix(later, color, smoothstep(0.2, 0.7, left));
-		if (type == SHAPE) {
-			int part;
-			vec2 place = shapePoint(shape, i, stars, part);
-			if (part < 0)
-				continue;
-			float tilt = mix(-0.3, 0.3, random(seed + 18u));
-			thrown = 0.75 * size * (mat2(cos(tilt), sin(tilt), -sin(tilt), cos(tilt)) * place);
-			// Hold together brightly, then go out all at once.
-			level = smoothstep(0.0, 0.5, left);
-			glow = part == 1 ? later : color;
-		}
 
 		// Lighter stars are carried further.
 		vec2 pull = fall + wind * mix(0.6, 1.4, random(one + 6u));
