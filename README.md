@@ -110,6 +110,18 @@ You Are Bugs is the message from *The Three-Body Problem*, one letter to a panel
 
 Balloons are hot air balloons at night, seen from far off. They lift off along the horizon, drift farther and farther away, and fade into the dark, and the top of the dome stays empty. Speed is logarithmic, and Wind carries them along the horizon.
 
+Squiggle is a ring around the top of the dome that music pulls out of shape. Low notes push out the front and back, high notes the sides, and beats flash white. Size is how big the ring is when it's quiet, and Reach how far the loudest notes push it, both in degrees.
+
+### Sound
+
+Patterns can react to whatever this Mac is playing, on any speakers. Run `mise run listener` once to build Glome Listener, the small app that lets TouchDesigner hear it. TouchDesigner starts it when a pattern needs it, macOS may ask for permission the first time, and it quits by itself. The sound never leaves this Mac and isn't saved. Source can also be a microphone, for music that doesn't come from this Mac, such as when Spotify plays straight to the speakers.
+
+AirPlay speakers play about two seconds late. Delay makes the dome wait for them: set it to 0 for the Mac's own speakers. Quiet is the loudness below which nothing moves.
+
+`/project1/sound` does the listening, in `sound.py`. It gives patterns `level`, `bass`, `mids`, `highs`, `beat`, `beats` and `spectrum`, all adjusted to how loud the music is. For example, `op('../../sound/null_sound')['bass']` in a pattern's uniform.
+
+### Writing patterns
+
 In a pattern, 1 is an LED at full power, which is very bright. Keep steady light around 0.2 to 0.4 and save the rest for moments that should stand out. "Maximum brightness" dims only the LEDs that go over it.
 
 `touchdesigner/glome/glome.toe` includes [TDMCP](https://github.com/TouchDesigner/TDMCP) by Derivative Inc., under the [TDMCP License](https://github.com/TouchDesigner/TDMCP/blob/2025.30000/LICENSE.md).

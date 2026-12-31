@@ -103,6 +103,14 @@
       "Together": 1.0
     }
   },
+  "squiggle": {
+    "default": {
+      "Brightness": 0.5,
+      "Reach": 46.0,
+      "Size": 26.0,
+      "Width": 7.0
+    }
+  },
   "sweep": {
     "default": {
       "Brightness": 0.2,

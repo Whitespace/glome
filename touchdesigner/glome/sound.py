@@ -1,0 +1,161 @@
+"""Listens to what this Mac is playing, or to a microphone, and turns it into channels that patterns can use.
+
+    level, bass, mids, highs    how loud it is right now, 0 to 1
+    beat                        jumps to 1 on every beat, then falls back to 0
+    beats                       counts the beats. Loops at 1024.
+    spectrum                    loudness of 48 notes from low to high, 0 to 1. This one has 48 samples.
+
+In a pattern, use them like this: op('../../sound/null_sound')['bass']
+
+Everything adjusts itself to the volume of the music. Each note is compared with the loudest it has been lately, so quiet
+songs move as much as loud ones, and a speaker with little bass still has bass.
+
+What this Mac is playing comes from Glome Listener, a small app in ../listener. It is started when it's needed and quits by
+itself.
+"""
+
+import os
+import socket
+import subprocess
+from types import SimpleNamespace
+
+import numpy as np
+
+BANDS = 48
+LOWEST, HIGHEST = 45.0, 12000.0  # Hz
+WINDOW = 2048                    # samples in each measurement, about 1/23 of a second
+RANGE = 22.0                     # dB from still to full
+FORGET = 4.0                     # dB per second: how fast it gets used to quieter music
+BASS, MIDS = 160.0, 2000.0       # Hz where bass and mids end
+SUDDEN = 6.0                     # dB: how much a beat lifts the low notes, at least
+SHORTEST = 0.22                  # seconds between two beats, at least
+
+REMEMBER = 5.0                   # seconds of sound to keep, so Delay can look back
+MAC = 'mac'                      # the Source that is this Mac's own sound
+APP = os.path.join(os.path.dirname(project.folder), 'listener', 'Glome Listener.app')
+
+EDGES = np.geomspace(LOWEST, HIGHEST, BANDS + 1)
+CENTERS = np.sqrt(EDGES[1:] * EDGES[:-1])
+
+
+class Listener:
+	def __init__(self, rate):
+		self.rate = rate
+		self.recent = np.zeros(WINDOW + int(REMEMBER * rate))
+		self.shape = np.hanning(WINDOW)
+		# How much each frequency counts toward each note. Low notes are narrower than one measurement, so they blend two.
+		hz = np.fft.rfftfreq(WINDOW, 1 / rate)
+		width = np.maximum(np.diff(EDGES), rate / WINDOW)
+		self.notes = np.clip(1 - np.abs(hz[None] - CENTERS[:, None]) / width[:, None], 0, None)
+		self.notes /= self.notes.sum(1, keepdims=True)
+		self.peaks = np.full(BANDS, -200.0)
+		self.spectrum = np.zeros(BANDS)
+		self.before = None
+		self.rises = np.zeros(90)  # the last second and a half
+		self.since, self.beat, self.beats = 1.0, 0.0, 0
+
+	def hear(self, samples, seconds, sensitivity, smoothness, quiet, delay=0.0):
+		self.recent = np.concatenate([self.recent[len(samples):], samples[-len(self.recent):]])
+		end = len(self.recent) - int(np.clip(delay, 0, REMEMBER) * self.rate)
+		power = np.abs(np.fft.rfft(self.recent[end - WINDOW:end] * self.shape) / (WINDOW / 4)) ** 2
+		# Music gets weaker toward the high notes, about 4 dB for every octave. Even it out.
+		with np.errstate(all='ignore'):  # numpy warns about nothing here on Macs
+			heard = self.notes @ power
+		loud = 10 * np.log10(heard + 1e-14) + 4 * np.log2(CENTERS / 1000)
+
+		# Notes near the loudest lately are full, and anything below Quiet stays still.
+		self.peaks = np.maximum(self.peaks - FORGET * seconds, loud)
+		self.peaks = np.maximum(self.peaks, max(self.peaks.max() - 32, quiet))
+		now = np.clip(1 + (loud - self.peaks) / RANGE, 0, 1) ** 1.3 * sensitivity
+		now = np.minimum(now, 1)
+		# Jump up at once, and fall back slowly.
+		fall = np.exp(-seconds / max(smoothness, 1e-3))
+		self.spectrum = np.maximum(now, self.spectrum * fall)
+
+		self.find_beat(loud, seconds, quiet)
+
+	def find_beat(self, loud, seconds, quiet):
+		"""A beat is when the low notes get louder much more suddenly than they have been lately."""
+		low = np.maximum(loud[CENTERS < BASS], quiet)
+		change = np.zeros(1) if self.before is None else low - self.before
+		# Steady noise wobbles up in one note and down in another. A drum lifts most of them at once.
+		rise = min(np.maximum(change, 0).mean(), 1.5 * max(change.mean(), 0))
+		# Compare with a slightly older moment, since a drum takes a few frames to reach full loudness.
+		self.before = low if self.before is None else self.before + (low - self.before) * (1 - np.exp(-seconds / 0.04))
+		self.since += seconds
+		self.beat *= np.exp(-seconds / 0.15)
+		if self.since > SHORTEST and rise > SUDDEN and rise > self.rises.mean() + 1.8 * self.rises.std():
+			self.since, self.beat, self.beats = 0.0, 1.0, (self.beats + 1) % 1024
+		self.rises = np.append(self.rises[1:], rise)
+
+	def channels(self):
+		low, high = CENTERS < BASS, CENTERS > MIDS
+		s = self.spectrum
+		return {'level': s.mean(), 'bass': s[low].mean(), 'mids': s[~low & ~high].mean(), 'highs': s[high].mean(),
+			'beat': self.beat, 'beats': self.beats, 'spectrum': s}
+
+
+class Mac:
+	"""What this Mac is playing, as Glome Listener sends it."""
+
+	def __init__(self):
+		self.connection = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+		self.connection.bind(('127.0.0.1', 0))
+		self.connection.setblocking(False)
+		self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
+		self.rate = 48000.0
+		self.hello, self.silence = 1.0, 2.0  # seconds since the last hello, and since any sound arrived
+
+	def read(self, seconds):
+		self.hello += seconds
+		self.silence += seconds
+		if self.hello > 1:
+			self.hello = 0.0
+			self.connection.sendto(b'hello', ('127.0.0.1', 4681))
+		if self.silence > 3:
+			self.silence = 0.0
+			subprocess.Popen(['open', '-g', APP])
+		parts = [np.zeros(0)]
+		while True:
+			try:
+				message = np.frombuffer(self.connection.recv(65536), 'float32')
+			except BlockingIOError:
+				break
+			except ConnectionRefusedError:  # it isn't running yet
+				continue
+			self.rate, self.silence = float(message[0]), 0.0
+			parts.append(message[1:])
+		return np.concatenate(parts)
+
+
+def sources():
+	"""For the Source menu."""
+	devices = op('audio_in').par.device
+	return SimpleNamespace(menuNames=[MAC] + list(devices.menuNames), menuLabels=['This Mac'] + list(devices.menuLabels))
+
+
+listener = None
+mac = None
+
+
+def onCook(scriptOp):
+	global listener, mac
+	settings = parent.Sound.par
+	seconds = absTime.stepSeconds
+	if settings.Source.eval() == MAC:
+		mac = mac or Mac()
+		samples, rate = mac.read(seconds), mac.rate
+	else:
+		mac = None
+		sound = scriptOp.inputs[0]
+		samples, rate = sound.numpyArray().mean(0), sound.rate
+	if listener is None or listener.rate != rate:
+		listener = Listener(rate)
+	listener.hear(samples, seconds, settings.Sensitivity.eval(), settings.Smoothness.eval(), settings.Quiet.eval(),
+		settings.Delay.eval())
+
+	scriptOp.clear()
+	scriptOp.isTimeSlice = False
+	scriptOp.numSamples = BANDS
+	for name, value in listener.channels().items():
+		scriptOp.appendChan(name).vals = np.broadcast_to(value, BANDS).astype(float).tolist()

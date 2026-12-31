@@ -13,3 +13,6 @@ node_modules
 # TouchDesigner numbered saves; glome.toe is always the latest
 touchdesigner/**/*.[0-9]*.toe
 touchdesigner/**/Backup/
+
+# Built by "mise run listener"
+touchdesigner/listener/*.app/

@@ -10,3 +10,15 @@ run = ["npm install --no-fund --no-audit --silent", "exec node server.mjs"]
 description = "Test the Glome Mapper"
 dir = "mapper"
 run = "node --test"
+
+[tasks.listener]
+description = "Build Glome Listener, which lets TouchDesigner hear what this Mac is playing"
+dir = "touchdesigner/listener"
+sources = ["main.swift", "Info.plist"]
+outputs = ["Glome Listener.app/Contents/MacOS/Glome Listener"]
+run = [
+	"mkdir -p 'Glome Listener.app/Contents/MacOS'",
+	"cp Info.plist 'Glome Listener.app/Contents/'",
+	"swiftc -O main.swift -o 'Glome Listener.app/Contents/MacOS/Glome Listener'",
+	"codesign --force --sign - 'Glome Listener.app'",
+]
