@@ -4,9 +4,9 @@ Notes for anyone, human or agent, writing patterns. Measured on 31 December 2026
 
 ## Rules for patterns
 
-1. **Correct your colors.** LED brightness follows the number sent, but screen colors don't work that way. Use `pow(color, vec3(2.2))` on any color picked on a screen. Nothing in the project does this for you.
+1. **Pick colors as you would for a screen, and don't correct them.** LED brightness follows the number sent, but screen colors don't work that way. `sample.glsl` corrects for it, by the amount set in `Color correction` on the Glome component: 1 is none, 2.2 is full.
 2. **Keep vivid colors pure.** One channel at 0. If the smallest channel is a fifth of the largest, the color is already pastel; at half it is nearly white.
-3. **Cut faint light to black.** If the brightest channel would be sent less than about 4, send 0. Otherwise soft edges turn green, then red.
+3. **Expect faint light to go black.** `sample.glsl` cuts a mixed color to black just before one of its channels would round to 0. Correction also darkens everything below the `Brightness` ceiling: half of it comes out at about a fifth. Make glows wider or brighter than looks right in the preview.
 4. **Draw shapes at least 12" across, and gaps or stripes at least 8" wide.** Leave out anything finer.
 5. **Use outlines and arms to tell shapes apart.** A star, a triangle and an A can be read. A square, a heart and a disc all look like blobs.
 6. **Don't use brightness alone to carry meaning.** Which way a bulb points changes its brightness more than most fades do. Use color, movement or on and off.
@@ -50,9 +50,13 @@ Every bulb in view was matched to its number by blinking a code: 1,539 of them, 
 
 ![The same warm glow, without and with faint light cut to black](images/leds-edges.jpg)
 
-A soft edge in a mixed color falls apart as each channel rounds to 0 in turn. On the left, warm white goes yellow-green and then red. On the right, bulbs whose brightest channel is below 4 are off. The red specks around Creatures look like the same thing.
+A soft edge in a mixed color falls apart as each channel rounds to 0 in turn. On the left, warm white goes yellow-green and then red. On the right, bulbs whose brightest channel is below 4 are off. The red specks around Creatures were the same thing. `sample.glsl` now prevents this.
+
+The DMX Out POP drops fractions, so 0.9 is sent as 0. `sample.glsl` rounds first.
 
 ## Color
+
+The numbers in this section are what the LED receives, after correction. The PixLite's own gamma sliders do nothing here: they only work for chips with more than 8 bits, and the WS2801 has 8.
 
 ![Color charts, labelled with the values sent](images/leds-colors.jpg)
 
@@ -91,6 +95,8 @@ In order: discs of 6, 12, 20 and 32"; lines 3, 6 and 10" wide; red and blue stri
 - This is arithmetic. Movement wasn't measured on film.
 
 ## Real patterns on film
+
+These notes are from before color correction. With it at 2.2, Aurora shows separate greens and blues and covers less of the dome.
 
 - Creatures, Briggs-Rauscher, Comet and Wormhole read best: few big shapes, black around them.
 - Balloons are hard to make out. They are small and each has many colors.
