@@ -116,13 +116,13 @@ Speakers shows how loud each channel of the music is, as a circle where that spe
 
 ### Sound
 
-Patterns can react to whatever this Mac is playing, on any speakers. Run `mise run listener` once to build Glome Listener, the small app that lets TouchDesigner hear it. TouchDesigner starts it when a pattern needs it, macOS may ask for permission the first time, and it quits by itself. The sound never leaves this Mac and isn't saved. Source can also be a microphone, for music that doesn't come from this Mac, such as when Spotify plays straight to the speakers.
+Patterns can react to whatever this Mac is playing, on any speakers. Run `mise run listener` once to build Glome Listener, the small app that lets TouchDesigner hear it. TouchDesigner starts it when a pattern needs it, macOS asks for permission the first time and after every rebuild, and it quits by itself. The sound never leaves this Mac and isn't saved. Source can also be a microphone, for music that doesn't come from this Mac, such as when Spotify plays straight to the speakers.
 
 AirPlay speakers play about two seconds late. The dome asks macOS how late the current speakers are and waits for them. If it's still a little off, Delay moves it: up to make the dome wait longer, down to make it earlier. Quiet is the loudness below which nothing moves.
 
 Music's own AirPlay menu sends the sound straight to the speakers, where the dome can't hear it. Choose this Mac there, and the AirPlay speakers in Control Center instead.
 
-Dolby Atmos needs an output with more channels. Install [BlackHole 16ch](https://existential.audio/blackhole/), set it up as 7.1.4 speakers in Audio MIDI Setup, choose it as the Mac's output, and turn on Dolby Atmos in Music. Nothing can be heard while it's the output, and Music only sends left and right if any AirPlay speaker is also chosen.
+Dolby Atmos needs an output with more channels. Install [BlackHole 16ch](https://existential.audio/blackhole/), set it up as 7.1.4 speakers in Audio MIDI Setup, choose it as the Mac's output, and turn on Dolby Atmos in Music. In Music's AirPlay menu, choose only this Mac: with any other speaker, Music sends just left and right. Glome Listener then plays the music in stereo from the headphone jack, or from the Mac's speakers when nothing is plugged in, for as long as BlackHole is the output. AirPlay can't be used at the same time, but a cable from the jack to a Sonos line-in can, and Sonos can group other rooms with it.
 
 `/project1/sound` does the listening, in `sound.py`. It gives patterns `level`, `bass`, `mids`, `highs`, `beat`, `beats`, `spectrum` and `speakers`, all adjusted to how loud the music is. For example, `op('../../sound/null_sound')['bass']` in a pattern's uniform.
 
