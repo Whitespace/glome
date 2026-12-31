@@ -2,7 +2,8 @@
 #
 #   {pattern: {preset: {parameter: value}}}
 #
-# This is the text of parexec_presets, which watches the parameters of /project1/patterns.
+# This is the text of presets in /project1/patterns. parexec_presets watches the parameters there and calls it. It can't hold
+# this itself: the Preset menu needs names() while the project opens, and that stops parexec_presets from ever starting.
 # Each pattern remembers which preset it is on, so going back to one doesn't touch its sliders.
 
 import json
