@@ -3,8 +3,8 @@
 //
 // The dome is a flat world wrapped around you. One point of it, the focus, is in the middle of a panel and never moves;
 // everything grows out of it, slides past you and leaves behind you. Everything is measured from the focus, in cells
-// (a cell is about 2 wide), and `scale` says how big one unit is on the dome. Things too small to see fade in as they
-// grow.
+// (a cell is about 2 wide), and `scale` says how big one unit is on the dome. Things too small to see are
+// left out, and pop up once there is room for them. Whatever is there to be seen is bright and solid, and everything around it is black.
 
 uniform float uJourney; // counts up by 1 for every trip from tissue to tissue. Loops at 1024.
 uniform float uView;    // 0 to keep zooming, or stay with 1 tissue, 2 cell, 3 mitochondrion, 4 motors
@@ -13,7 +13,6 @@ uniform float uBrightness;
 
 #include "../../sphere_glsl"
 #include "../../random_glsl"
-#include "../../noise_glsl"
 
 out vec4 fragColor;
 
@@ -23,13 +22,11 @@ const float TRIP = 2600.0; // how many times bigger everything is at the end of 
 const vec3 NUCLEUS = vec3(0.62, 0.0, 0.75);
 const vec3 NUCLEOLUS = vec3(1.0, 0.25, 0.85);
 const vec3 MITOCHONDRION = vec3(1.0, 0.22, 0.0);
-const vec3 MATRIX = vec3(0.30, 0.02, 0.0);
 const vec3 CRISTA = vec3(1.0, 0.50, 0.03);
-const vec3 RETICULUM = vec3(0.0, 0.18, 1.0);
+const vec3 RETICULUM = vec3(0.0, 0.35, 1.0);
 const vec3 GOLGI = vec3(1.0, 0.05, 0.25);
 const vec3 LYSOSOME = vec3(0.25, 1.0, 0.0);
 const vec3 VESICLE = vec3(0.75, 1.0, 1.0);
-const vec3 TUBULE = vec3(0.0, 0.35, 0.35);
 const vec3 ATP = vec3(1.0, 0.95, 0.6);
 
 // The mitochondrion that the zoom goes into, as seen from the middle of its cell.
@@ -68,7 +65,7 @@ float line(float away, float width, float scale) {
 	return smoothstep(0.03, -0.03, (abs(away) - width) * scale - 0.03);
 }
 
-/** Fades something in once it is big enough to make out. */
+/** Goes from 0 to 1 once something is big enough to make out. Shapes grow by it, so they are never faint. */
 float big(float size, float scale) {
 	return smoothstep(0.03, 0.09, size * scale);
 }
@@ -81,7 +78,7 @@ vec3 motors(vec2 p, float scale, vec3 color) {
 		return color;
 	p /= MOTOR;
 	const vec2 GRID = vec2(1.0, 1.7320508);
-	color = mix(color, vec3(0.16, 0.03, 0.0), seen);
+	color *= 1.0 - seen;
 
 	vec3 balls = vec3(0.0);
 	float ball = 0.0;
@@ -132,10 +129,10 @@ vec4 mitochondrion(vec2 p, float halfLength, float halfWidth, float bend, float 
 	float fold = max(abs(off + wave) - FOLD_HALF, side * p.y - halfWidth * 0.45);
 
 	float seen = big(FOLD * 0.5, scale);
-	vec3 color = mix(MITOCHONDRION, MATRIX, seen);
+	vec3 color = MITOCHONDRION * (1.0 - seen);
 	float on = fill(fold, scale) * seen;
 	// Sparks of energy run along the folds.
-	float pulse = 0.65 + 0.35 * sin(p.y * 60.0 * side - uTime * 2.0 * SPHERE_PI / 2.0 + n * 1.7);
+	float pulse = 0.75 + 0.25 * sin(p.y * 60.0 * side - uTime * 2.0 * SPHERE_PI / 2.0 + n * 1.7);
 	color = mix(color, motors(p, scale, CRISTA * pulse), on);
 	float skin = line(away + 0.008, 0.008, scale);
 	color = mix(color, MITOCHONDRION, skin);
@@ -181,7 +178,7 @@ vec3 tissue(vec2 w, float scale, uint trip) {
 	// Each cell has a color of its own, that its membrane shows at full strength.
 	float hue = target ? 0.45 : hash(seed, 11u);
 	vec3 skin = mix(mix(vec3(0.0, 1.0, 0.45), vec3(0.0, 0.45, 1.0), smoothstep(0.0, 0.55, hue)), vec3(0.55, 0.1, 1.0), smoothstep(0.6, 1.0, hue));
-	vec3 color = skin * mix(0.20, 0.035, smoothstep(0.3, 1.5, scale));
+	vec3 color = vec3(0.0);
 
 	// The rest of the cell is laid out around its nucleus, turned its own way.
 	float turn = target ? 0.0 : hash(seed, 12u) * 2.0 * SPHERE_PI;
@@ -190,27 +187,25 @@ vec3 tissue(vec2 w, float scale, uint trip) {
 	vec2 h = p - heart;
 	float r = length(h), around = atan(h.y, h.x);
 
-	// Tracks run from beside the nucleus to the edge, and vesicles are carried along them.
+	// Vesicles are carried along tracks that run from beside the nucleus to the edge.
 	vec2 hub = vec2(0.02, 0.0);
-	float tracks = big(0.05, scale);
+	float tracks = big(0.075, scale);
 	if (tracks > 0.0)
 		for (uint i = 0u; i < 9u; i++) {
 			float angle = (float(i) + 0.6 * hash(seed, 30u + i)) * 2.0 * SPHERE_PI / 9.0;
 			vec2 way = vec2(cos(angle), sin(angle)), from = p - hub;
 			float along = dot(from, way), off = dot(from, vec2(-way.y, way.x));
 			off += 0.04 * sin(along * 6.0 + float(i) + uTime * 2.0 * SPHERE_PI / 32.0) * along;
-			if (along > 0.0)
-				color = mix(color, TUBULE, 0.6 * line(off, 0.003, scale) * tracks);
 			// Some walk out and some walk in.
 			float walk = fract(uTime * (3.0 + floor(5.0 * hash(seed, 50u + i))) / 64.0 + hash(seed, 60u + i));
 			if (hash(seed, 70u + i) > 0.6)
 				walk = 1.0 - walk;
 			float there = length(vec2(along - walk * 0.95, off));
-			color = mix(color, VESICLE, fill(there - 0.034 * smoothstep(0.0, 0.1, walk) * smoothstep(1.0, 0.85, walk), scale) * tracks);
+			color = mix(color, VESICLE, fill(there - 0.042 * smoothstep(0.0, 0.1, walk) * smoothstep(1.0, 0.85, walk) * tracks, scale));
 		}
 
 	// Folded sheets hug one side of the nucleus.
-	float sheets = big(0.045, scale);
+	float sheets = smoothstep(1.25, 1.4, scale);
 	float wavy = r - 0.29 + 0.012 * sin(around * 9.0 + uTime * 2.0 * SPHERE_PI / 16.0);
 	float layer = clamp(floor(wavy / 0.06 + 0.5), 1.0, 3.0);
 	float reach = smoothstep(2.0 - 0.25 * layer, 1.8 - 0.25 * layer, abs(mod(around + 2.2 + SPHERE_PI, 2.0 * SPHERE_PI) - SPHERE_PI));
@@ -226,22 +221,20 @@ vec3 tissue(vec2 w, float scale, uint trip) {
 	// The nucleus.
 	float wobble = 0.012 * sin(around * 3.0 + uTime * 2.0 * SPHERE_PI / 16.0);
 	float nucleus = r - 0.28 + wobble;
-	vec3 dna = NUCLEUS * (0.35 + 0.35 * smoothstep(-0.2, 0.5, noise(vec3(p * 9.0 + 50.0, float(trip) + 1.5 * sin(uTime * 2.0 * SPHERE_PI / 64.0)))));
-	dna = mix(NUCLEUS, dna, big(0.1, scale));
-	dna = mix(dna, NUCLEUS * 1.3, line(nucleus + 0.015, 0.015, scale));
+	vec3 dna = NUCLEUS;
 	dna = mix(dna, NUCLEOLUS, fill(length(h - 0.09 * wander(seed, 26u, 0.7)) - 0.085, scale));
-	color = mix(color, dna, fill(nucleus, scale) * big(0.28, scale));
+	color = mix(color, dna, fill(nucleus, scale));
 
 	// Lysosomes roam around and clean up.
 	for (uint i = 0u; i < 3u; i++) {
 		vec2 at = vec2(0.12, 0.0) + vec2(0.6, 0.62) * wander(seed, 80u + 5u * i, 1.0 + 0.5 * float(i));
-		float d = length(p - at) - 0.055;
+		float d = length(p - at) - 0.055 * big(0.065, scale);
 		if (length(at - heart) > 0.36)
-			color = mix(color, LYSOSOME, fill(d, scale) * big(0.055, scale));
+			color = mix(color, LYSOSOME, fill(d, scale) * step(0.01, big(0.065, scale)));
 	}
 
 	// Mitochondria wriggle about. The zoom goes into the first one of the cell in the middle, so that one stays put.
-	float shown = big(0.08, scale);
+	float shown = big(0.09, scale);
 	if (shown > 0.0)
 		for (uint i = 0u; i < 5u; i++) {
 			bool chosen = target && i == 0u;
@@ -266,8 +259,8 @@ vec3 tissue(vec2 w, float scale, uint trip) {
 			// Measured straight from the focus, or it would run out of digits this deep.
 			if (chosen)
 				own = turned(lean) * w;
-			vec4 m = mitochondrion(own, size.x, size.y, bend, scale);
-			color = mix(color, m.rgb, m.a * shown);
+			vec4 m = mitochondrion(own / shown, size.x, size.y, bend, scale * shown);
+			color = mix(color, m.rgb, m.a);
 		}
 
 	color *= inside;
@@ -306,9 +299,10 @@ void main() {
 	uint seed = uint(int(trip)) & 1023u;
 	vec3 color = tissue(q / scale, scale, seed);
 
-	// Deep down, the next tissue is already there.
-	float next = smoothstep(0.88, 0.995, zoom);
+	// Deep down, the motors make way for the next tissue.
+	color *= 1.0 - smoothstep(0.90, 0.95, zoom);
+	float next = smoothstep(0.935, 0.985, zoom);
 	if (next > 0.0)
-		color = mix(color, tissue(q * TRIP / scale, scale / TRIP, (seed + 1u) & 1023u), next);
+		color += next * tissue(q * TRIP / scale, scale / TRIP, (seed + 1u) & 1023u);
 	fragColor = TDOutputSwizzle(vec4(color * uBrightness, 1.0));
 }

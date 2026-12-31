@@ -104,7 +104,7 @@ Hyperspace tears open a wormhole that pulls the whole dome through hyperspace fo
 
 Briggs Rauscher is the chemical reaction that keeps changing its mind: a clear liquid turns amber, snaps to deep blue, fades to clear, and starts over. Patches sets how far apart different parts of the dome get; at 0 it all turns at once. Patch Size and Speed are logarithmic, and Stirring drags the colors into swirls.
 
-Cell is a zoom that never ends. It goes from living tissue into one cell, past its nucleus (purple), mitochondria (orange), Golgi (pink), lysosomes (green) and the vesicles (white) that are carried along its tracks. Then it goes into a mitochondrion, up to the little motors on its folds that make ATP, and those turn out to be made of living tissue. View stays with one part of the trip instead. Zoom Speed and Life Speed (how fast everything in the cell moves) are logarithmic.
+Cell is a zoom that never ends. It goes from living tissue into one cell, past its nucleus (purple), mitochondria (orange), Golgi (pink), lysosomes (green) and the vesicles (white) that are carried around. Then it goes into a mitochondrion, up to the little motors on its folds that make ATP, and those turn out to be made of living tissue. View stays with one part of the trip instead. Zoom Speed and Life Speed (how fast everything in the cell moves) are logarithmic.
 
 In a pattern, 1 is an LED at full power, which is very bright. Keep steady light around 0.2 to 0.4 and save the rest for moments that should stand out. "Maximum brightness" dims only the LEDs that go over it.
 
