@@ -18,6 +18,7 @@
   },
   "briggs_rauscher": {
     "default": {
+      "Acceleration": 3.0,
       "Ambera": 1.0,
       "Amberb": 0.0,
       "Amberg": 0.36,
@@ -27,14 +28,10 @@
       "Blueg": 0.03,
       "Bluer": 0.0,
       "Brightness": 0.35,
-      "Cleara": 1.0,
-      "Clearb": 0.16,
-      "Clearg": 0.13,
-      "Clearr": 0.1,
-      "Patches": 0.35,
-      "Size": 0.0,
+      "Circles": 3,
+      "Length": 60.0,
       "Speed": 0.0,
-      "Stirring": 1.0
+      "Spread": 0.0
     }
   },
   "cell": {

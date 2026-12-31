@@ -1,59 +1,69 @@
-// The Briggs-Rauscher reaction: a clear liquid slowly turns amber, snaps to deep blue, fades to clear, and does it all
-// over again.
+// The Briggs-Rauscher reaction in a still dish, from the first circle on.
 //
-// Iodine builds up and colors it amber. Once there is enough iodide next to the iodine, the two of them lock into
-// starch, all at once, and that is the blue. Then the iodine is used up, the blue lets go, and it starts over.
+// The real liquid goes from clear to amber, snaps to deep blue, fades to clear and does it all over again. Here it rests
+// at black instead, so that only the rings light up: blue in front, amber behind it, and then dark.
 //
-// Every part of the liquid runs the same clock. Some parts are ahead of others, so the blue breaks out in a few places
-// and spreads, and the stirring drags it all into swirls.
+// The color starts at a point and sets off the liquid next to it, so it spreads in circles. Every time around, each
+// point sends out another ring. Where two rings meet they both end, because the liquid behind them is used up. Nothing
+// flows: only the color moves.
+//
+// A run starts in the dark with a single circle. More points join in, and the whole reaction goes faster and faster,
+// until it is spent and the dome stays dark for a while.
 
-uniform float uCycles;  // counts up by 1 for every time around. Loops at 1024.
-uniform float uTime;    // for the stirring. Loops at 1024.
-uniform float uPatches; // how far apart the clocks are, in times around. At 0 the whole dome turns at once.
-uniform float uSize;    // how many patches there are
-uniform float uSwirl;   // how far the stirring drags them
+uniform float uRun;     // which run this is
+uniform float uClock;   // times around since the run started. Counts faster and faster.
+uniform float uSent;    // the same, but it stops when the last ring has left
+uniform float uLeft;    // seconds until the next run
+uniform float uCircles; // how many points the rings start from
+uniform float uSpread;  // how far a ring gets in one time around, in radians
 uniform float uBrightness;
-uniform vec4 uClear;
 uniform vec4 uAmber;
 uniform vec4 uBlue;
 
 #include "../../sphere_glsl"
 #include "../../random_glsl"
-#include "../../noise_glsl"
 
 out vec4 fragColor;
 
-vec3 noise3(vec3 p) {
-	return vec3(noise(p), noise(p + vec3(31.0, 57.0, 11.0)), noise(p + vec3(73.0, 19.0, 47.0)));
-}
+const int STAYS = 5; // rings that a point sends out before it moves somewhere else
+const int MOST = 24; // rings to look back at
 
-/** Moves a point around on the sphere, the way a slow whirl in the liquid would. */
-vec3 stir(vec3 p, float scale, float amount, float offset) {
-	vec3 push = noise3(p * scale + vec3(offset, uTime, offset));
-	return normalize(p + amount * cross(p, push));
-}
+// The middles of the panels, so the circles start where they can be seen.
+const vec3 PANELS[10] = vec3[](
+	vec3(0.582, 0.577, -0.573), vec3(0.357, 0.934, 0.003), vec3(0.573, 0.577, 0.582), vec3(-0.582, 0.577, 0.573),
+	vec3(-0.357, 0.934, -0.003), vec3(-0.573, 0.577, -0.582), vec3(-0.851, 0.526, -0.007), vec3(0.004, 0.851, -0.526),
+	vec3(0.851, 0.526, 0.007), vec3(-0.004, 0.851, 0.526));
 
 void main() {
 	vec3 p = sphereDirection(vUV.st);
+	int circles = clamp(int(uCircles + 0.5), 1, 10);
+	int now = int(floor(uClock));
+	int back = min(min(MOST, 2 + int(ceil(SPHERE_PI / uSpread))), now + 1);
+	uint run = uint(uRun) * 6151u;
 
-	// Big whirls, with smaller ones inside them.
-	vec3 q = stir(p, 1.1, 1.3 * uSwirl, 100.0);
-	q = stir(q, 2.3, 0.6 * uSwirl, 200.0);
+	// How long ago did the last ring pass here?
+	float age = 1e9;
+	for (int k = 0; k < back; k++) {
+		int ring = now - k;
+		float first = 1e9;
+		// One more point joins in with every ring.
+		for (int i = 0; i < min(circles, ring + 1); i++) {
+			// They don't all move at the same time.
+			uint stay = uint((ring + i * 2) / STAYS) + run;
+			float late = i == 0 ? 0.0 : 0.6 * random(stay * 7919u + uint(i) * 104729u + 3u);
+			if (float(ring) + late >= uSent)
+				continue;
+			int panel = int(random(stay * 31u + 17u) * 9.99) + i * 3;
+			first = min(first, late + acos(clamp(dot(p, normalize(PANELS[panel % 10])), -1.0, 1.0)) / uSpread);
+		}
+		float since = uClock - float(ring) - first;
+		if (since >= 0.0)
+			age = min(age, since);
+	}
 
-	float ahead = noise(q * 1.1 * uSize + vec3(300.0, 300.0 + uTime, 300.0));
-	ahead += 0.22 * noise(q * 3.2 * uSize + vec3(400.0, 400.0 + uTime, 400.0));
-	float clock = fract(uCycles + uPatches * ahead);
-
-	// Amber creeps in, blue takes over in an instant, holds, and drains away.
-	float amber = smoothstep(0.08, 0.56, clock);
-	float blue = smoothstep(0.58, 0.60, clock) * (1.0 - smoothstep(0.80, 1.0, clock));
-
-	vec3 color = mix(uClear.rgb, uAmber.rgb, clock < 0.60 ? amber * amber : 0.0);
-	color = mix(color, uBlue.rgb, blue);
-
-	// The front itself burns a little brighter as it passes.
-	float front = smoothstep(0.575, 0.60, clock) * (1.0 - smoothstep(0.60, 0.66, clock));
-	color += uBlue.rgb * 1.2 * front;
-
+	// Thin rings with soft edges and a lot of black, so eyes can rest.
+	vec3 color = mix(uBlue.rgb, uAmber.rgb, smoothstep(0.09, 0.15, age));
+	color *= smoothstep(0.0, 0.05, age) * (1.0 - smoothstep(0.17, 0.26, age));
+	color *= smoothstep(4.0, 6.0, uLeft);
 	fragColor = TDOutputSwizzle(vec4(color * uBrightness, 1.0));
 }
