@@ -125,9 +125,11 @@ class Listener:
 		s = self.spectrum
 		speakers = np.zeros(BANDS)
 		speakers[:SPEAKERS] = self.speakers
-		return {'level': s.mean(), 'bass': s[low].mean(), 'mids': s[~low & ~high].mean(), 'highs': s[high].mean(),
+		channels = {'level': s.mean(), 'bass': s[low].mean(), 'mids': s[~low & ~high].mean(), 'highs': s[high].mean(),
 			'beat': self.beat, 'beats': self.beats, 'spectrum': s,
 			'speakers': speakers}
+		# Fading values get so close to 0 that TouchDesigner turns them into infinity.
+		return {name: np.where(np.abs(value) < 1e-6, 0.0, value) for name, value in channels.items()}
 
 
 class Mac:
