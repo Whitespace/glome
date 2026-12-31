@@ -11,7 +11,8 @@
 In a pattern, use them like this: op('../../sound/null_sound')['bass']
 
 Everything adjusts itself to the volume of the music. Each note is compared with the loudest it has been lately, so quiet
-songs move as much as loud ones, and a speaker with little bass still has bass.
+songs move as much as loud ones, and a speaker with little bass still has bass. The channel called speakers adjusts much
+more slowly, so it shows how loud the sound really is.
 
 What this Mac is playing comes from Glome Listener, a small app in ../listener. It is started when it's needed and quits by
 itself.
@@ -36,7 +37,7 @@ SHORTEST = 0.22                  # seconds between two beats, at least
 
 REMEMBER = 5.0                   # seconds of sound to keep, so it can wait for slow speakers
 SPEAKERS = 12                    # at most
-SPEAKER_RANGE = 40.0             # dB from still to full for a speaker, compared with the loudest one
+SPEAKER_FORGET = 0.2             # dB per second: how fast the speakers get used to quieter music. Slow, so quiet parts look quiet.
 OWN_DELAY = 0.07                 # seconds from hearing something to showing it on the dome
 MAC = 'mac'                      # the Source that is this Mac's own sound
 APP = os.path.join(os.path.dirname(project.folder), 'listener', 'Glome Listener.app')
@@ -63,7 +64,7 @@ class Listener:
 		self.heard = 0             # samples so far
 		self.powers = deque()      # how loud each speaker was, and when: (heard, power of each)
 		self.speakers = np.zeros(SPEAKERS)
-		self.loudest = -200.0
+		self.loudest = -20.0       # dB, a normal song
 
 	def hear(self, samples, seconds, sensitivity, smoothness, quiet, delay=0.0):
 		"""Samples has a row for each speaker."""
@@ -102,8 +103,9 @@ class Listener:
 			self.powers.popleft()
 		power = self.powers[0][1] if self.powers and self.powers[0][0] <= until else np.zeros(SPEAKERS)
 		loud = 10 * np.log10(power + 1e-14)
-		self.loudest = max(self.loudest - FORGET * seconds, loud.max(), quiet)
-		now = np.clip(1 + (loud - self.loudest) / SPEAKER_RANGE, 0, 1)
+		self.loudest = max(self.loudest - SPEAKER_FORGET * seconds, loud.max(), quiet)
+		# The area of a circle this wide follows the strength of the sound.
+		now = np.where(loud > quiet, 10 ** ((loud - self.loudest) / 40), 0)
 		self.speakers = np.maximum(now, self.speakers * np.exp(-seconds / max(smoothness, 1e-3)))
 
 	def find_beat(self, loud, seconds, quiet):
