@@ -1,9 +1,9 @@
 {
   "aurora": {
     "default": {
-      "Brightness": 0.301,
-      "Curtains": 0.15,
-      "Height": 0.55,
+      "Brightness": 0.25,
+      "Curtains": 0.0,
+      "Height": 1.2,
       "Higha": 1.0,
       "Highb": 1.0,
       "Highg": 0.0,
@@ -12,17 +12,46 @@
       "Lowb": 0.2,
       "Lowg": 1.0,
       "Lowr": 0.0,
-      "Shimmer": 0.277,
-      "Speed": 1.54
+      "Shimmer": 0.6,
+      "Speed": 0.0
+    }
+  },
+  "briggs_rauscher": {
+    "default": {
+      "Ambera": 1.0,
+      "Amberb": 0.0,
+      "Amberg": 0.36,
+      "Amberr": 1.0,
+      "Bluea": 1.0,
+      "Blueb": 1.0,
+      "Blueg": 0.03,
+      "Bluer": 0.0,
+      "Brightness": 0.35,
+      "Cleara": 1.0,
+      "Clearb": 0.16,
+      "Clearg": 0.13,
+      "Clearr": 0.1,
+      "Patches": 0.35,
+      "Size": 0.0,
+      "Speed": 0.0,
+      "Stirring": 1.0
+    }
+  },
+  "cell": {
+    "default": {
+      "Brightness": 0.35,
+      "Life": 0.0,
+      "View": "zoom",
+      "Zoom": 0.0
     }
   },
   "comet": {
     "default": {
-      "Brightness": 0.32,
-      "Comets": 10,
-      "Speed": 43.0,
+      "Brightness": 0.2,
+      "Comets": 3,
+      "Speed": 60.0,
       "Trail": 70.0,
-      "Width": 17.1
+      "Width": 9.0
     }
   },
   "creatures": {
@@ -35,10 +64,10 @@
   },
   "fireworks": {
     "default": {
-      "Fireworks": 2,
-      "Size": 47.1,
+      "Fireworks": 6,
+      "Size": 32.0,
       "Sparkle": 0.5,
-      "Type": "shapes"
+      "Type": "mix"
     }
   },
   "hyperspace": {
@@ -52,7 +81,7 @@
   },
   "murmuration": {
     "default": {
-      "Birds": 581,
+      "Birds": 1400,
       "Brightness": 0.25,
       "Coloraa": 1.0,
       "Colorab": 0.0,
@@ -62,18 +91,18 @@
       "Colorbb": 1.0,
       "Colorbg": 0.25,
       "Colorbr": 0.0,
-      "Falcon": 0.31,
-      "Size": 0.86,
+      "Falcon": 1.0,
+      "Size": 1.1,
       "Speed": 0.0,
-      "Together": 0.55
+      "Together": 1.0
     }
   },
   "sweep": {
     "default": {
-      "Brightness": 0.32,
+      "Brightness": 0.2,
       "Distance": "surface",
       "Speed": 45.0,
-      "Width": 4.1
+      "Width": 10.0
     }
   },
   "thunderstorm": {

@@ -102,6 +102,10 @@ Murmuration is a flock of up to 2,048 birds. Each one stays out of its neighbour
 
 Hyperspace tears open a wormhole that pulls the whole dome through hyperspace for 10 seconds, over and over, each time from somewhere else. Click "Open Wormhole" to start a new trip right away. The sliders set how small the cells inside it are, how fast you fly, how close together the stripes are, how much motion blurs, and how hard it shakes. None of them are capped at what is supposed to be visible, so the fast end flashes hard.
 
+Briggs Rauscher is the chemical reaction that keeps changing its mind: a clear liquid turns amber, snaps to deep blue, fades to clear, and starts over. Patches sets how far apart different parts of the dome get; at 0 it all turns at once. Patch Size and Speed are logarithmic, and Stirring drags the colors into swirls.
+
+Cell is a zoom that never ends. It goes from living tissue into one cell, past its nucleus (purple), mitochondria (orange), Golgi (pink), lysosomes (green) and the vesicles (white) that are carried along its tracks. Then it goes into a mitochondrion, up to the little motors on its folds that make ATP, and those turn out to be made of living tissue. View stays with one part of the trip instead. Zoom Speed and Life Speed (how fast everything in the cell moves) are logarithmic.
+
 In a pattern, 1 is an LED at full power, which is very bright. Keep steady light around 0.2 to 0.4 and save the rest for moments that should stand out. "Maximum brightness" dims only the LEDs that go over it.
 
 `touchdesigner/glome/glome.toe` includes [TDMCP](https://github.com/TouchDesigner/TDMCP) by Derivative Inc., under the [TDMCP License](https://github.com/TouchDesigner/TDMCP/blob/2025.30000/LICENSE.md).
