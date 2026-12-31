@@ -108,6 +108,8 @@ Cell is a zoom that never ends. It goes from living tissue into one cell, past i
 
 You Are Bugs is the message from *The Three-Body Problem*, one letter to a panel: YOU and ARE in front, then BUGS right across the top. Every other time it comes from the other side. "Say It" starts it right away. Speed is logarithmic.
 
+Balloons are hot air balloons at night. They take off all around you, rise over the horizon and float up and away, and their burners light them up from the inside. Speed is logarithmic, and Wind carries them off to the right.
+
 In a pattern, 1 is an LED at full power, which is very bright. Keep steady light around 0.2 to 0.4 and save the rest for moments that should stand out. "Maximum brightness" dims only the LEDs that go over it.
 
 `touchdesigner/glome/glome.toe` includes [TDMCP](https://github.com/TouchDesigner/TDMCP) by Derivative Inc., under the [TDMCP License](https://github.com/TouchDesigner/TDMCP/blob/2025.30000/LICENSE.md).

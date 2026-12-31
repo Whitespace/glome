@@ -16,6 +16,15 @@
       "Speed": 0.0
     }
   },
+  "balloons": {
+    "default": {
+      "Balloons": 8.0,
+      "Brightness": 0.5,
+      "Size": 1.25,
+      "Speed": 0.0,
+      "Wind": 1.0
+    }
+  },
   "briggs_rauscher": {
     "default": {
       "Acceleration": 3.0,
