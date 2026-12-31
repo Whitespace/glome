@@ -106,6 +106,8 @@ Briggs Rauscher is the chemical reaction that flips between blue and amber over 
 
 Cell is a zoom that never ends. It goes from living tissue into one cell, past its nucleus (purple), mitochondria (orange), Golgi (pink), lysosomes (green) and the vesicles (white) that are carried around. Then it goes into a mitochondrion, up to the little motors on its folds that make ATP, and those turn out to be made of living tissue. View stays with one part of the trip instead. Zoom Speed and Life Speed (how fast everything in the cell moves) are logarithmic.
 
+You Are Bugs is the message from *The Three-Body Problem*, one letter to a panel: YOU and ARE in front, then BUGS right across the top. Every other time it comes from the other side. "Say It" starts it right away. Speed is logarithmic.
+
 In a pattern, 1 is an LED at full power, which is very bright. Keep steady light around 0.2 to 0.4 and save the rest for moments that should stand out. "Maximum brightness" dims only the LEDs that go over it.
 
 `touchdesigner/glome/glome.toe` includes [TDMCP](https://github.com/TouchDesigner/TDMCP) by Derivative Inc., under the [TDMCP License](https://github.com/TouchDesigner/TDMCP/blob/2025.30000/LICENSE.md).

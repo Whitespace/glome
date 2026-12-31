@@ -130,5 +130,16 @@
       "Tempo": 0.0,
       "Width": 2.0
     }
+  },
+  "you_are_bugs": {
+    "default": {
+      "Brightness": 0.5,
+      "Colora": 1.0,
+      "Colorb": 1.0,
+      "Colorg": 1.0,
+      "Colorr": 1.0,
+      "Size": 1.0,
+      "Speed": 0.0
+    }
   }
 }
