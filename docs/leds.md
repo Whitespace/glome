@@ -95,7 +95,7 @@ In order: discs of 6, 12, 20 and 32"; lines 3, 6 and 10" wide; red and blue stri
 
 ## Movement
 
-- TouchDesigner sends 30 frames a second.
+- TouchDesigner sends 60 frames a second to Glome Sender, which sends to the PixLite at `Refresh rate`. The pictures here were made at 30.
 - Bulbs are about 3" apart, so anything faster than about 90" a second jumps over bulbs between frames. Give fast things a tail.
 - This is arithmetic. Movement wasn't measured on film.
 
