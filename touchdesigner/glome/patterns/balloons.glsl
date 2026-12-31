@@ -1,7 +1,8 @@
-// Hot air balloons at night. They take off all around you, rise from behind the horizon and float up and away.
+// Hot air balloons at night, seen from far off. They lift off along the horizon, drift farther and farther away, and fade
+// into the dark. None of them come overhead.
 //
-// They are solid shapes in a real sky with you in the middle, so one that takes off nearby is big, you see it from below
-// as it climbs, and it shrinks as it leaves. Distances are in balloons: the round part of one is 2 wide.
+// They shrink as they leave, but they are always drawn upright and straight from the side, so a balloon keeps its shape
+// for the whole flight. Distances are in balloons: the round part of one is 2 wide.
 
 uniform float uLaunches; // counts up by 1 for every balloon. Loops at 1024.
 uniform float uEvery;    // seconds from one to the next
@@ -42,18 +43,17 @@ float basket(vec3 p) {
 	return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - 0.02;
 }
 
-// They take off below the middles of the six panels on the sides, so they come up inside a panel and not along a pipe.
+// They take off below the middles of the six panels on the sides, so most of a flight stays inside one panel.
 // These are the directions, in eighths of a turn, in an order that keeps neighbours in time far apart.
 const float SITES[6] = float[](1.0, 4.0, 7.0, 3.0, 0.0, 5.0);
 
 /** Where a balloon is, some seconds after it took off. */
 vec3 flight(float age, uint id, uint seed) {
-	float turn = (SITES[id % 6u] + 0.4 * (random(seed) - 0.5)) * SPHERE_PI / 4.0;
-	float away = mix(2.9, 3.5, random(seed + 1u)) + 0.09 * age;
-	float up = -2.7 + 0.34 * mix(0.85, 1.15, random(seed + 2u)) * age * age / (age + 5.0);
-	float wind = 0.7 * sin(float(id) * 2.0 * SPHERE_PI / 128.0);
-	vec2 drift = 0.1 * uWind * age * age / (age + 10.0) * vec2(cos(wind), sin(wind));
-	return vec3(away * cos(turn) + drift.x, up, away * sin(turn) + drift.y);
+	float turn = (SITES[id % 6u] + 0.5 * (random(seed) - 0.5)) * SPHERE_PI / 4.0;
+	turn += 0.003 * uWind * age;
+	float away = mix(6.0, 7.5, random(seed + 1u)) + 0.28 * age;
+	float up = -0.6 + 0.36 * mix(0.8, 1.2, random(seed + 2u)) * age * age / (age + 4.0);
+	return vec3(away * cos(turn), up, away * sin(turn));
 }
 
 void main() {
@@ -69,14 +69,16 @@ void main() {
 		if (age > FLIGHT)
 			continue;
 		vec3 middle = flight(age, id, seed);
-		float small = uSize * smoothstep(FLIGHT, FLIGHT - 10.0, age);
-		if (small < 0.01)
-			continue;
-		middle /= small;
+		middle /= uSize;
 
-		vec3 center = middle - vec3(0.0, 0.6, 0.0);
-		float far = length(center), along = dot(ray, center);
-		if (along < 0.0 || dot(center, center) - along * along > 3.4)
+		float far = length(middle);
+		middle /= far;
+		if (dot(ray, middle) < 0.0)
+			continue;
+		vec3 up = normalize(vec3(0.0, 1.0, 0.0) - middle * middle.y), right = cross(middle, up);
+		vec2 flat_ = vec2(dot(ray, right), dot(ray, up));
+		flat_ *= geodesic(ray, middle) * far / max(length(flat_), 0.00001);
+		if (length(flat_ + vec2(0.0, 0.4)) > 1.8)
 			continue;
 
 		// It turns slowly and swings a little.
@@ -85,39 +87,37 @@ void main() {
 		mat3 pose = mat3(cos(spin), 0.0, sin(spin), 0.0, 1.0, 0.0, -sin(spin), 0.0, cos(spin))
 			* mat3(cos(swing), sin(swing), 0.0, -sin(swing), cos(swing), 0.0, 0.0, 0.0, 1.0);
 
-		float t = max(far - 2.4, 0.0), closest = 1e9, at = t;
+		float t = -1.6, closest = 1e9, at = t;
 		for (int step_ = 0; step_ < 28; step_++) {
-			vec3 q = pose * (ray * t - middle);
+			vec3 q = pose * vec3(flat_, t);
 			float d = min(envelope(q), basket(q));
-			if (d / max(t, 0.1) < closest) {
-				closest = d / max(t, 0.1);
+			if (d < closest) {
+				closest = d;
 				at = t;
 			}
-			if (d < 0.004 || t > far + 2.4)
+			if (d < 0.004 || t > 1.6)
 				break;
 			t += d;
 		}
-		float cover = smoothstep(0.022, 0.004, closest);
+		float cover = smoothstep(0.022, 0.004, closest / far);
 		if (cover == 0.0)
 			continue;
-		vec3 q = pose * (ray * at - middle);
+		vec3 q = pose * vec3(flat_, at);
 
 		vec3 paint;
 		if (basket(q) < envelope(q)) {
 			paint = vec3(0.7, 0.28, 0.05);
 		} else {
-			int pair = int((id + id / 6u) % 6u) * 2, style = int(random(seed + 4u) * 2.99);
+			int pair = int((id + id / 6u) % 6u) * 2, style = int(random(seed + 4u) * 1.99);
 			float around = atan(q.z, q.x) / (2.0 * SPHERE_PI);
 			bool other;
 			if (style == 0)
-				other = fract(around * 3.0) < 0.5;
-			else if (style == 1)
-				other = fract(q.y * 0.75 + 0.25) < 0.5;
+				other = fract(around * 2.0) < 0.5;
 			else
-				other = fract(around * 2.0 + 0.4 * q.y) < 0.5;
+				other = fract(q.y * 0.55 + 0.35) < 0.5;
 			paint = COLORS[pair + (other ? 1 : 0)];
 		}
-		color = mix(color, paint, cover);
+		color = mix(color, paint * smoothstep(FLIGHT, FLIGHT - 25.0, age), cover);
 	}
 	fragColor = TDOutputSwizzle(vec4(color * uBrightness, 1.0));
 }
