@@ -14,23 +14,25 @@ static PApplet applet;
 heronarts.lx.studio.LXStudio lx;
 LXModel glome;
 
-void setup() {
-  // Processing setup, constructs the window and the LX instance
+void settings() {
   size(1000, 800, P3D);
+  pixelDensity(displayDensity());
+}
+
+void setup() {
   applet = this;
-  pixelDensity(1);
   glome = buildGlome();
 
-  lx = new heronarts.lx.studio.LXStudio(this, glome, MULTITHREADED);
-  lx.ui.setResizable(RESIZABLE);
+  heronarts.lx.studio.LXStudio.Flags flags = new heronarts.lx.studio.LXStudio.Flags(this);
+  flags.useGLPointCloud = true;
+  flags.startMultiThreaded = true;
+  flags.resizable = true;
+  lx = new heronarts.lx.studio.LXStudio(this, flags, glome);
 }
 
 // https://github.com/heronarts/LXStudio/wiki/Mapping-Outputs
-void initialize(final heronarts.lx.studio.LXStudio lx, heronarts.lx.studio.LXStudio.UI ui) {
+void initialize(LX lx) {
   try {
-    // Construct a new DatagramOutput object
-    LXDatagramOutput output = new LXDatagramOutput(lx);
-
     // manually send each panel to the pixlite
     //   each panel is either 468 or 390 pixels
     //   DMX takes 512 bytes per universe
@@ -48,19 +50,20 @@ void initialize(final heronarts.lx.studio.LXStudio lx, heronarts.lx.studio.LXStu
       for (int i = 0; i < count; ++i) {
         pixelIndices[i] = i + currentPixelIndex;
       }
-      ArtNetDatagram strip = new ArtNetDatagram(pixelIndices, universeIndex);
-      strip.setAddress(Glome.host);
-      output.addDatagram(strip);
+      ArtNetDatagram strip = new ArtNetDatagram(lx, pixelIndices, universeIndex);
+      strip.setAddress(java.net.InetAddress.getByName(Glome.host));
+      lx.addOutput(strip);
 
       applet.println("[ArtNet] sending pixels " + currentPixelIndex + " through " + (currentPixelIndex + count) + " on universe " + universeIndex);
       currentPixelIndex += count;
     }
-
-    // Add the datagram output to the LX engine
-    lx.addOutput(output);
   } catch (Exception x) {
     x.printStackTrace();
-  }}
+  }
+}
+
+void initializeUI(final heronarts.lx.studio.LXStudio lx, heronarts.lx.studio.LXStudio.UI ui) {
+}
 
 void onUIReady(heronarts.lx.studio.LXStudio lx, heronarts.lx.studio.LXStudio.UI ui) {
   // Add custom UI components here
@@ -69,10 +72,6 @@ void onUIReady(heronarts.lx.studio.LXStudio lx, heronarts.lx.studio.LXStudio.UI 
 void draw() {
   // All is handled by LX Studio
 }
-
-// Configuration flags
-final static boolean MULTITHREADED = true;
-final static boolean RESIZABLE = true;
 
 // Helpful global constants
 final static float INCHES = 1;

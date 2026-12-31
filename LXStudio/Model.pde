@@ -15,11 +15,11 @@ public static class Glome extends LXModel {
   public static final List<Integer> panelSizes = new java.util.ArrayList<Integer>();
 
   public Glome() {
-    super(new Fixture());
+    super(loadPoints());
   }
   
-  public static class Fixture extends LXAbstractFixture {
-    Fixture() {
+  private static List<LXPoint> loadPoints() {
+      List<LXPoint> points = new java.util.ArrayList<LXPoint>();
       try {
         JSONObject file = applet.loadJSONObject(CONFIG_FILE);
         host = file.getString("host");
@@ -32,12 +32,12 @@ public static class Glome extends LXModel {
               float x = pixel.getFloat("x");
               float y = pixel.getFloat("y");
               float z = pixel.getFloat("z");
-              addPoint(new LXPoint(x, y, z));
+              points.add(new LXPoint(x, y, z));
             }
         }
       } catch (NullPointerException x) {
         println("Fuck my life");
       }
-    }
+      return points;
   }
 }
