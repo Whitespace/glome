@@ -147,6 +147,12 @@ speakers.setEventHandler {
 }
 speakers.resume()
 
+// If macOS restarts its sound system, the tap is gone. TouchDesigner opens this app again when the sound stops.
+var restarted = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyServiceRestarted,
+	mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+check(AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &restarted, queue) { _, _ in exit(0) },
+	"watching for restarts")
+
 NSLog("Glome Listener: %.0f Hz, %d channels", format.mSampleRate, format.mChannelsPerFrame)
 
 dispatchMain()
