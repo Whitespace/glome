@@ -1,54 +1,38 @@
-Glome & LX Studio
-==
-A way to program the Glome with LX Studio!
+# Glome
 
-![Glome V2 UI](https://user-images.githubusercontent.com/3590/55431153-ce1f7b80-555d-11e9-8047-1027fadf770c.png)
+A dome of 10 panels and 4,368 LEDs, run by [Chromatik](https://chromatik.co/), the successor to LX Studio by Mark Slee and Heron Arts.
 
 ![Glome V1](https://user-images.githubusercontent.com/3590/55430532-5ac93a00-555c-11e9-8615-92f77e53ed16.jpeg)
 
-LX Studio has been superceded by the [Chromatik](https://chromatik.co/) Digital Lighting Workstation, which uses the same underlying [LX](https://github.com/heronarts/LX) libraries with a new, modern UI layer. [Chromatik](https://chromatik.co/) continues in the tradition of LX Studio as an open and extensible framework for custom development. It is available for macOS, Windows, and Linux. More information can be found on the website.
+## Chromatik
 
-**BY DOWNLOADING OR USING THE LX STUDIO SOFTWARE OR ANY PART THEREOF, YOU AGREE TO THE TERMS AND CONDITIONS OF THE [LX STUDIO SOFTWARE LICENSE AND DISTRIBUTION AGREEMENT](http://lx.studio/license).**
+1. Install [Chromatik 1.2.2](https://github.com/heronarts/Chromatik/releases/tag/1.2.2), open it once and sign in. The free version sends to 1,000 LEDs, so the dome needs a license.
+2. Install [mise](https://mise.jdx.dev/), then build the Glome package and install it in Chromatik:
 
-Please note that LX Studio is not open-source software. The license grants permission to use this software freely in non-commercial applications. Commercial use is subject to a total annual revenue limit of $25K on any and all projects associated with the software. If this licensing is obstructive to your needs or you are unclear as to whether your desired use case is compliant, contact me to discuss proprietary licensing: mark@heronarts.com
+   ```bash
+   mise run chromatik
+   ```
 
----
+3. Restart Chromatik and open `Glome.lxp` from its projects.
 
-[LX Studio](http://lx.studio/) is a digital lighting workstation, bringing concepts from digital audio workstations and modular synthesis into the realm of LED lighting control. Generative patterns, interactive inputs, and flexible parameter-driven modulation — a rich environment for lighting composition and performance.
+The project sends to the PixLite as soon as it opens. The **Live** button stops it.
 
-### Getting Started ###
+`Glome.lxp` in `~/Chromatik/Projects` is a link to [chromatik/Glome.lxp](chromatik/Glome.lxp), so saving in Chromatik changes the file in this repository.
 
-LX Studio runs on top of Processing 4. [Download and install Processing 4 &rarr;](https://processing.org/download/)
+### What's in the package
 
-```bash
-brew install --cask processing
-```
+- **Glome** fixture: the LEDs and the PixLite, read from `LXStudio/data/glome-config.json`. Saving in the Glome Mapper updates it within a second. X goes right, Y goes up and Z goes from front to back. Views can pick panels by tag: `panel1` to `panel10`, `hexagon` and `pentagon`.
+- **Clouds**, **Ripple** and **Sparkle** patterns.
 
-Clone this project:
+To add a pattern, put a class that extends `LXPattern` in [chromatik/src/main/java/glome](chromatik/src/main/java/glome) and run `mise run chromatik` again. [Ripple.java](chromatik/src/main/java/glome/Ripple.java) is a short example, and the [LX API reference](https://chromatik.co/api/) covers the rest.
 
-```bash
-git clone https://github.com/Whitespace/glome.git
-```
+`mise run chromatik:test` checks that every LED's color goes to the right place on the wire. It sends only to this computer.
 
-Next, open the LXStudio.pde project in Processing 4 and click Run.
-
-Documentation is available on the [LX Studio Wiki &rarr;](https://github.com/heronarts/LXStudio/wiki)
-
-Consult the [LX Studio API reference &rarr;](http://lx.studio/api/)
-
-More and better documentation is coming soon!
-
-### Contact and Collaboration ###
-
-Building a big cool project? I'm probably interested in hearing about it! Want to solicit some help, request new framework features, or just ask a random question? Open an issue on the project or drop me a line: mark@heronarts.com
-
----
-
-HERON ARTS MAKES NO WARRANTY, EXPRESS, IMPLIED, STATUTORY, OR OTHERWISE, AND SPECIFICALLY DISCLAIMS ANY WARRANTY OF MERCHANTABILITY, NON-INFRINGEMENT, OR FITNESS FOR A PARTICULAR PURPOSE, WITH RESPECT TO THE SOFTWARE.
+Chromatik and LX are not open source. Their terms are in [LICENSE](LICENSE) and on [chromatik.co](https://chromatik.co/license).
 
 ## Glome Mapper
 
-A 3D tool for matching the pixel map to how the panels are really installed. Quit LX Studio and Advatek Assistant first, then:
+A 3D tool for matching the pixel map to how the panels are really installed. Quit Chromatik and Advatek Assistant first, then:
 
 ```bash
 mise run mapper
@@ -60,7 +44,7 @@ Open http://localhost:4680 and click **Send to Glome**.
 2. **Set the orientation.** With the **Edges** pattern, every edge has its own color and each LED takes the color of its nearest edge. Rotate and flip each panel until its colors carry on into the panels around it. Scroll out to step back from standing inside to seeing the whole interior.
 3. **Trace a wire (optional).** The **Wiring** pattern lights only the start of each wire: white where the cable comes in, then green fading out along the wire.
 4. **Save.** This writes `LXStudio/data/glome-config.json`: the PixLite's address, how each panel is installed, and the position of every pixel.
-5. Click **Stop sending** and start LX Studio. It loads the configuration at startup, so restart it after saving changes.
+5. Click **Stop sending** and open Chromatik.
 
 The mapper only reads the PixLite's config. Settings that need changing in Advatek Assistant appear under **PixLite**, such as "Output 7: Num Pixels 390 → 468".
 

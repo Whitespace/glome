@@ -138,7 +138,7 @@ export function sideSeams(dome, panelId) {
 export const defaultMapping = (dome) =>
   dome.panels.map((p) => ({ panel: p.id, output: p.id, turns: 0, flip: false, on: true }));
 
-/** Mapping entries in the order LX Studio transmits them: lowest output first. */
+/** Mapping entries in the order Chromatik transmits them: lowest output first. */
 export const inOutputOrder = (mapping) => [...mapping].sort((a, b) => a.output - b.output);
 
 /** New pixel coordinates in the pixels2.json format, one array per output in output order. */

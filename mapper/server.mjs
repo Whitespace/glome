@@ -24,7 +24,7 @@ const dome = buildDome(JSON.parse(source));
 
 // ---- State ----
 
-// What gets saved to disk, along with the pixel positions LX Studio needs.
+// What gets saved to disk, along with the pixel positions Chromatik needs.
 const defaults = () => ({
   host: '192.168.133.7',
   mapping: defaultMapping(dome),

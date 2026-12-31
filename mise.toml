@@ -1,5 +1,7 @@
 [tools]
 node = "26"
+java = "temurin-25"
+maven = "3.10"
 
 [tasks.mapper]
 description = "Run the Glome Mapper at http://localhost:4680"
@@ -10,3 +12,19 @@ run = ["npm install --no-fund --no-audit --silent", "exec node server.mjs"]
 description = "Test the Glome Mapper"
 dir = "mapper"
 run = "node --test"
+
+[tasks.chromatik]
+description = "Build the Glome package and install it in Chromatik"
+dir = "chromatik"
+run = [
+  "mvn -q package",
+  "mkdir -p ~/Chromatik/Packages ~/Chromatik/Projects ~/Chromatik/Data/Glome",
+  "cp target/glome.jar ~/Chromatik/Packages/",
+  "ln -sf \"$PWD/../LXStudio/data/glome-config.json\" ~/Chromatik/Data/Glome/glome-config.json",
+  "ln -sf \"$PWD/Glome.lxp\" ~/Chromatik/Projects/Glome.lxp",
+]
+
+[tasks."chromatik:test"]
+description = "Test the Glome package"
+dir = "chromatik"
+run = "mvn -q test"

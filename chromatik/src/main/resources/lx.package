@@ -1,0 +1,15 @@
+{
+  name: "Glome",
+  mediaDir: "Glome",
+  author: "Tom Clark",
+  url: "https://github.com/Whitespace/glome",
+
+  build: {
+    name: "${project.name}",
+    version: "${project.version}",
+    groupId: "${project.groupId}",
+    artifactId: "${project.artifactId}",
+    lxVersion: "${lx.version}",
+    buildTimestamp: "${maven.build.timestamp}"
+  }
+}

@@ -164,7 +164,7 @@ test('recommendations: none by default, pixel count for a mixed swap, universes 
   ]);
 });
 
-test('universe packing matches what LXStudio.pde sends', () => {
+test('universe packing matches what Chromatik sends', () => {
   const frames = config().outputs.slice(0, 10).map((o, i) => ({
     start: o,
     colors: Array(dome.panels[i].count).fill([1, 1, 1]),

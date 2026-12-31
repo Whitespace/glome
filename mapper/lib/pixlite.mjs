@@ -120,8 +120,8 @@ export const assumedOutputs = () =>
   Array.from({ length: 16 }, (_, i) => ({ output: i + 1, universe: i * 3 + 1, channel: 1, pixels: 468 }));
 
 /**
- * Settings to change in Advatek Assistant so LX Studio's output lands on the right panels.
- * LX Studio sends the panels in output order, each starting three universes after the last.
+ * Settings to change in Advatek Assistant so Chromatik's output lands on the right panels.
+ * Chromatik sends the panels in output order, each starting three universes after the last.
  */
 export function recommend(dome, mapping, config) {
   const changes = [];
