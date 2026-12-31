@@ -15,7 +15,7 @@ import json
 import numpy as np
 
 COLORS = ['red', 'green', 'blue']
-UNIVERSES_PER_OUTPUT = 3  # each PixLite output starts on a new group of three
+UNIVERSES_PER_OUTPUT = 6  # Glome Sender expects 16-bit colors in groups of six
 
 
 def host():

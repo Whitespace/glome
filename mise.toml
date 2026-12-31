@@ -23,6 +23,13 @@ run = [
 	"codesign --force --sign - 'Glome Listener.app'",
 ]
 
+[tasks.sender]
+description = "Build Glome Sender, which makes TouchDesigner's fades smooth on the dome"
+dir = "touchdesigner/sender"
+sources = ["main.c"]
+outputs = ["glome-sender"]
+run = "clang -O2 -Wall -Wextra main.c -o glome-sender"
+
 [tasks.whale]
 description = "Make the song of the Space Whale"
 dir = "touchdesigner/whale"

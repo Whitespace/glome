@@ -6,7 +6,7 @@ Notes for anyone, human or agent, writing patterns. Measured on 31 December 2026
 
 1. **Pick colors as you would for a screen, and don't correct them.** LED brightness follows the number sent, but screen colors don't work that way. `sample.glsl` corrects for it, by the amount set in `Color correction` on the Glome component: 1 is none, 2.2 is full.
 2. **Keep vivid colors pure.** One channel at 0. If the smallest channel is a fifth of the largest, the color is already pastel; at half it is nearly white.
-3. **Expect faint light to go black.** `sample.glsl` cuts a mixed color to black just before one of its channels would round to 0. Correction also darkens everything below the `Brightness` ceiling: half of it comes out at about a fifth. Make glows wider or brighter than looks right in the preview.
+3. **Expect faint light to go black.** Glome Sender turns an LED off when one of the channels in a mixed color would be lost. Correction also darkens everything below the `Brightness` ceiling: half of it comes out at about a fifth. Make glows wider or brighter than looks right in the preview.
 4. **Draw shapes at least 12" across, and gaps or stripes at least 8" wide.** Leave out anything finer.
 5. **Use outlines and arms to tell shapes apart.** A star, a triangle and an A can be read. A square, a heart and a disc all look like blobs.
 6. **Don't use brightness alone to carry meaning.** Which way a bulb points changes its brightness more than most fades do. Use color, movement or on and off.
@@ -46,13 +46,18 @@ Every bulb in view was matched to its number by blinking a code: 1,539 of them, 
 - 1 is plainly visible, even next to bulbs at 255. The last step of a fade to black is always a visible jump.
 - From 1 to 8, the camera saw only about twice the brightness. The camera squashes brightness, so don't read this as exact.
 - Between a dim and a bright bulb at the same value (5th and 95th percentile) the camera saw a 6 times difference. The same bulbs were dim every time.
-- `Brightness` on the Glome component is a ceiling. At 0.32, the setting at the time, an LED gets at most 82, so fades have 82 steps.
+- `Brightness` on the Glome component is a ceiling. At 0.32, the setting at the time, an LED gets at most 82, so fades had 82 steps.
 
 ![The same warm glow, without and with faint light cut to black](images/leds-edges.jpg)
 
-A soft edge in a mixed color falls apart as each channel rounds to 0 in turn. On the left, warm white goes yellow-green and then red. On the right, bulbs whose brightest channel is below 4 are off. The red specks around Creatures were the same thing. `sample.glsl` now prevents this.
+A soft edge in a mixed color falls apart as each channel rounds to 0 in turn. On the left, warm white goes yellow-green and then red. On the right, bulbs whose brightest channel is below 4 are off. The red specks around Creatures were the same thing. Glome Sender now prevents this, by the same rule but in finer steps.
 
-The DMX Out POP drops fractions, so 0.9 is sent as 0. `sample.glsl` rounds first.
+### Between the whole numbers
+
+Everything above was measured with whole numbers. Since then, Glome Sender shows values in between by switching quickly between two of them, called temporal dithering. **This has only been tested on a stand-in for the PixLite, not on the dome.** Still to find out there:
+
+- How often the PixLite really refreshes. On paper, 468 LEDs at 1 MHz allow about 85 times a second. If `Refresh rate` is higher than that, frames get lost and slow fades flicker.
+- Which `Slowest blink` looks best. At 80 refreshes and 20 blinks a second there are 4 steps from one whole number to the next, so a fade has 4 times as many. Lower gives more steps that blink more slowly. At 80, dithering is off.
 
 ## Color
 

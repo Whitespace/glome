@@ -126,6 +126,8 @@ Music's own AirPlay menu sends the sound straight to the speakers, where the dom
 
 For all 12 channels of Dolby Atmos on the dome while a Sonos plays the music through its line-in, see [docs/spatial.md](docs/spatial.md).
 
+Glome Sender is the small program that sends TouchDesigner's colors to the PixLite. Run `mise run sender` once to build it. TouchDesigner starts it while "Send to dome" is on, and it quits by itself. An LED only has 255 levels, so it shows the ones in between by blinking quickly between two of them, like [Fadecandy](https://github.com/PimentNoir/fadecandy). "Refresh rate" is how often it sends, per second. "Slowest blink" is the slowest it may blink, per second: lower makes fades smoother but easier to see blinking. If TouchDesigner stops, the dome fades to black.
+
 Before writing a pattern, read [docs/leds.md](docs/leds.md): what colors, shapes and fades look like on the real LEDs.
 
 `/project1/sound` does the listening, in `sound.py`. It gives patterns `level`, `bass`, `mids`, `highs`, `beat`, `beats`, `spectrum` and `speakers`, all adjusted to how loud the music is. For example, `op('../../sound/null_sound')['bass']` in a pattern's uniform.

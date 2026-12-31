@@ -16,3 +16,6 @@ touchdesigner/**/Backup/
 
 # Built by "mise run listener"
 touchdesigner/listener/*.app/
+
+# Built by "mise run sender"
+touchdesigner/sender/glome-sender

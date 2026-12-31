@@ -41,18 +41,11 @@ void main() {
 	float limit = max(uLimit, 1e-6);
 	color = limit * pow(max(color, vec3(0.0)) / limit, vec3(uGamma));
 
-	// Mixed colors fall apart when they get so faint that some of their red, green or blue rounds to nothing:
-	// warm white ends in green, then red. Go to black first. Channels too weak to be missed don't count.
-	float brightest = max(color.r, max(color.g, color.b));
-	if (any(bvec3(uvec3(greaterThan(color, vec3(0.2 * brightest))) * uvec3(lessThan(color, vec3(1.0 / 255.0))))))
-		color = vec3(0.0);
 	color *= TDIn_on();
 
 	// Last of all, darken a broken LED if it would be sent any of a color that doesn't work.
-	if (any(greaterThanEqual(color * TDIn_broken(), vec3(0.5 / 255.0))))
+	if (any(greaterThanEqual(color * TDIn_broken(), vec3(0.1 / 255.0))))
 		color = vec3(0.0);
 
-	// The DMX Out POP drops fractions, so round here. The quarter keeps whole numbers from landing just below.
-	color = (floor(color * 255.0 + 0.5) + 0.25) / 255.0;
 	Color[id] = vec4(color, 1.0);
 }
