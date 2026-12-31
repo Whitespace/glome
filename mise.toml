@@ -22,3 +22,8 @@ run = [
 	"swiftc -O main.swift -o 'Glome Listener.app/Contents/MacOS/Glome Listener'",
 	"codesign --force --sign - 'Glome Listener.app'",
 ]
+
+[tasks.whale]
+description = "Make the song of the Space Whale"
+dir = "touchdesigner/whale"
+run = "uv run --no-project --with numpy python song.py"

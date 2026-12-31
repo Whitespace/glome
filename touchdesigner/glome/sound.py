@@ -7,6 +7,8 @@
     speakers                    loudness of each speaker, 0 to 1, in the first 12 of its 48 samples: left, right, center,
                                 subwoofer, left side, right side, left back, right back, and then overhead: left front,
                                 right front, left back, right back. Most music only has left and right.
+    wait                        how many seconds the dome waits, so it matches speakers that play late
+    surround                    1 when this Mac plays to something with more than two channels, or else 0
 
 In a pattern, use them like this: op('../../sound/null_sound')['bass']
 
@@ -202,9 +204,12 @@ def onCook(scriptOp):
 		listener = Listener(rate)
 	listener.hear(samples, seconds, settings.Sensitivity.eval(), settings.Smoothness.eval(), settings.Quiet.eval(),
 		wait + settings.Delay.eval())
+	channels = listener.channels()
+	channels['wait'] = max(wait + settings.Delay.eval(), 0)
+	channels['surround'] = float(mac is not None and mac.cable)
 
 	scriptOp.clear()
 	scriptOp.isTimeSlice = False
 	scriptOp.numSamples = BANDS
-	for name, value in listener.channels().items():
+	for name, value in channels.items():
 		scriptOp.appendChan(name).vals = np.broadcast_to(value, BANDS).astype(float).tolist()

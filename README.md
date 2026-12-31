@@ -114,6 +114,8 @@ Squiggle is a ring around the top of the dome that music pulls out of shape. Low
 
 Speakers shows how loud each channel of the music is, as a circle where that speaker would be: panel 10 is the front, panel 9 the left and panel 7 the right. The four overhead speakers of Dolby Atmos share panels 2 and 5, and the subwoofer is on panel 8. Most music only lights up left and right, on panels 3 and 4.
 
+Space Whale swims over the top of the dome from left to right, singing, and glows when it sings. It makes its own sound, which moves across the speakers together with the light and plays along with whatever else is on. At Volume 0 it's silent. Crossing is how long it takes, and Rest how long the dome stays dark in between. The song is made by `mise run whale`.
+
 ### Sound
 
 Patterns can react to whatever this Mac is playing, on any speakers. Run `mise run listener` once to build Glome Listener, the small app that lets TouchDesigner hear it. TouchDesigner starts it when a pattern needs it, macOS asks for permission the first time and after every rebuild, and it quits by itself. The sound never leaves this Mac and isn't saved. Source can also be a microphone, for music that doesn't come from this Mac, such as when Spotify plays straight to the speakers.

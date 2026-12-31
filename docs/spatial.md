@@ -82,6 +82,12 @@ In a pattern, `op('../../sound/null_sound')['speakers']` has the loudness of the
 
 Atmos songs are mixed with moving objects, but Music doesn't share where they are. The 12 speaker positions are all we get. They do carry real height: on "Favour" by FISHER and Tones And I, about 85% of the overhead sound was in no other channel.
 
+## Making our own sound
+
+Space Whale places a sound between the 12 speakers instead of listening to them. One position decides how much of the song each speaker gets, and where the light is once the speakers play it. TouchDesigner's own output takes about 0.17 seconds, so the light waits that long on top of the usual wait, which patterns get as `op('../../sound/null_sound')['wait']`. With BlackHole as the output all 12 channels are used, and otherwise just left and right.
+
+Before a new sound goes to the speakers, look at what would be played with no Audio Device Out connected. When a Script CHOP fails, TouchDesigner plays its input instead and reports nothing, so that input has to be silent.
+
 ## What doesn't work
 
 - **Atmos with AirPlay.** As soon as BlackHole is the output, macOS drops the AirPlay speakers. That's why there's a cable.
@@ -105,3 +111,4 @@ Atmos songs are mixed with moving objects, but Music doesn't share where they ar
 - `touchdesigner/listener/main.swift`: Glome Listener. It hears the 12 channels, sends them to TouchDesigner and plays the stereo mix.
 - `touchdesigner/glome/sound.py`: waits for the speakers and measures the loudness. Runs in `/project1/sound`.
 - `touchdesigner/glome/patterns/speakers.glsl`: the Speakers pattern, with the place and color of each channel.
+- `touchdesigner/glome/patterns/whale.py`: moves the whale's song between the speakers. `touchdesigner/whale/song.py` makes the song.

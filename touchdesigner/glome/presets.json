@@ -103,6 +103,15 @@
       "Together": 1.0
     }
   },
+  "space_whale": {
+    "default": {
+      "Brightness": 0.5,
+      "Crossing": 20.0,
+      "Rest": 5.0,
+      "Size": 13.0,
+      "Volume": 0.25
+    }
+  },
   "speakers": {
     "default": {
       "Brightness": 0.5,
