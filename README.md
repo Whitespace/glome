@@ -126,6 +126,8 @@ Music's own AirPlay menu sends the sound straight to the speakers, where the dom
 
 For all 12 channels of Dolby Atmos on the dome while a Sonos plays the music through its line-in, see [docs/spatial.md](docs/spatial.md).
 
+Before writing a pattern, read [docs/leds.md](docs/leds.md): what colors, shapes and fades look like on the real LEDs.
+
 `/project1/sound` does the listening, in `sound.py`. It gives patterns `level`, `bass`, `mids`, `highs`, `beat`, `beats`, `spectrum` and `speakers`, all adjusted to how loud the music is. For example, `op('../../sound/null_sound')['bass']` in a pattern's uniform.
 
 ### Writing patterns
