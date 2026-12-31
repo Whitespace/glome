@@ -104,7 +104,8 @@ These notes are from before color correction. With it at 2.2, Aurora shows separ
 
 ## Faulty bulbs
 
-- Panel 6, LED 418: red doesn't work.
+- Panel 6 has a wiring fault and loses voltage: at full white its middle turns orange. Don't judge color or brightness on it until it is repaired. The brightness, color chart and shape results above come from panel 5.
+- Panel 6, LED 418: red didn't work. Check again after the repair.
 - Panel 5, LED 293: green doesn't work.
 
 Panels 1, 2, 3 and 9 were out of the camera's view, as were parts of the others.
