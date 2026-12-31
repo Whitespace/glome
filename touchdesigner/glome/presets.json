@@ -103,6 +103,12 @@
       "Together": 1.0
     }
   },
+  "speakers": {
+    "default": {
+      "Brightness": 0.5,
+      "Size": 14.0
+    }
+  },
   "squiggle": {
     "default": {
       "Brightness": 0.5,

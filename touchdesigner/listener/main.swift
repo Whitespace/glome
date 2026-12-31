@@ -5,14 +5,17 @@
 // be reached from this Mac.
 //
 // TouchDesigner says hello to port 4681 once in a while and gets the sound back: the sample rate, how many seconds late the
-// speakers play it, then mono samples, all as 32-bit floats. When the hellos stop, so does this app.
+// speakers play it and how many channels there are, then one sample for each channel, over and over. All of it is 32-bit
+// floats. Usually that's left and right. When the Mac plays to something with more channels, such as BlackHole, it's all of
+// them, up to the 12 of Dolby Atmos 7.1.4. When the hellos stop, so does this app.
 
 import CoreAudio
 import Foundation
 
 let PORT: UInt16 = 4681
 let PATIENCE = 10.0 // seconds without a hello before quitting
-let MOST = 1024     // samples in one message
+let MOST = 2048     // samples in one message, all channels together
+let CHANNELS = 12   // at most
 
 func check(_ status: OSStatus, _ doing: String) {
 	if status != noErr {
@@ -36,6 +39,8 @@ if bound != 0 { exit(0) } // another one is already running
 let queue = DispatchQueue(label: "sound", qos: .userInteractive)
 var listener: sockaddr_in?
 var lastHello = Date()
+var rate: Float = 48000
+var late: Float = 0
 
 let hellos = DispatchSource.makeReadSource(fileDescriptor: connection, queue: queue)
 hellos.setEventHandler {
@@ -48,6 +53,7 @@ hellos.setEventHandler {
 	if got > 0 {
 		listener = sender
 		lastHello = Date()
+		send([], channels: 2) // some outputs send nothing at all while they're silent
 	}
 }
 hellos.resume()
@@ -59,9 +65,6 @@ patience.resume()
 
 // How late the speakers play. AirPlay speakers wait about two seconds so they can all play together. The user can change
 // speakers at any time, so keep asking.
-
-var rate: Float = 48000
-var late: Float = 0
 
 func read<Value: BitwiseCopyable>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope,
 	_ fallback: Value) -> Value {
@@ -85,10 +88,10 @@ func lateness(of speakers: AudioObjectID) -> Float {
 	return Float(samples) / Float(max(read(speakers, kAudioDevicePropertyNominalSampleRate, output, 48000.0), 1))
 }
 
-func send(_ samples: [Float]) {
+func send(_ samples: [Float], channels: Int) {
 	guard var to = listener else { return }
-	for start in stride(from: 0, to: samples.count, by: MOST) {
-		let message = [rate, late] + samples[start ..< min(start + MOST, samples.count)]
+	for start in stride(from: 0, to: max(samples.count, 1), by: MOST / channels * channels) {
+		let message = [rate, late, Float(channels)] + samples[start ..< min(start + MOST / channels * channels, samples.count)]
 		_ = message.withUnsafeBytes { bytes in
 			withUnsafePointer(to: &to) {
 				$0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
@@ -101,7 +104,33 @@ func send(_ samples: [Float]) {
 
 // Where the sound comes from: a tap on everything being played, whichever speakers it goes to.
 
-let description = CATapDescription(monoGlobalTapButExcludeProcesses: [])
+let everything = AudioObjectID(kAudioObjectSystemObject)
+
+func output() -> AudioObjectID {
+	read(everything, kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, AudioObjectID(0))
+}
+
+/** The name macOS uses for the output if it has more than two channels. */
+func surround() -> String? {
+	var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioObjectPropertyScopeOutput,
+		mElement: kAudioObjectPropertyElementMain)
+	var stream = AudioObjectID(0)
+	var size = UInt32(MemoryLayout<AudioObjectID>.size)
+	guard AudioObjectGetPropertyData(output(), &address, 0, nil, &size, &stream) == noErr,
+		read(stream, kAudioStreamPropertyVirtualFormat, kAudioObjectPropertyScopeGlobal, AudioStreamBasicDescription())
+			.mChannelsPerFrame > 2
+	else { return nil }
+	address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceUID, mScope: kAudioObjectPropertyScopeGlobal,
+		mElement: kAudioObjectPropertyElementMain)
+	var name: Unmanaged<CFString>?
+	size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+	AudioObjectGetPropertyData(output(), &address, 0, nil, &size, &name)
+	return name?.takeRetainedValue() as String?
+}
+
+let many = surround()
+let description = many.map { CATapDescription(excludingProcesses: [], deviceUID: $0, stream: 0) }
+	?? CATapDescription(stereoGlobalTapButExcludeProcesses: [])
 description.name = "Glome Listener"
 description.isPrivate = true
 description.muteBehavior = .unmuted
@@ -130,18 +159,22 @@ check(AudioDeviceCreateIOProcIDWithBlock(&reader, device, queue) { _, input, _, 
 	guard let buffer = buffers.first, let data = buffer.mData else { return }
 	let channels = max(Int(buffer.mNumberChannels), 1)
 	let all = UnsafeBufferPointer(start: data.assumingMemoryBound(to: Float.self), count: Int(buffer.mDataByteSize) / 4)
-	let mono = channels == 1 ? Array(all) : stride(from: 0, to: all.count - channels + 1, by: channels).map { start in
-		(0 ..< channels).reduce(Float(0)) { $0 + all[start + $1] } / Float(channels)
+	let used = min(channels, CHANNELS)
+	if used == channels {
+		send(Array(all), channels: channels)
+	} else {
+		send(stride(from: 0, to: all.count - channels + 1, by: channels).flatMap { all[$0 ..< $0 + used] }, channels: used)
 	}
-	send(mono)
 }, "reading the sound")
 check(AudioDeviceStart(device, reader), "starting")
 
 let speakers = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "speakers"))
 speakers.schedule(deadline: .now(), repeating: 0.5)
 speakers.setEventHandler {
-	let everything = AudioObjectID(kAudioObjectSystemObject), global = kAudioObjectPropertyScopeGlobal
-	let now = lateness(of: read(everything, kAudioHardwarePropertyDefaultOutputDevice, global, AudioObjectID(0)))
+	// Listening to all channels or just two takes a different tap. TouchDesigner opens this app again.
+	if surround() != many { exit(0) }
+	let global = kAudioObjectPropertyScopeGlobal
+	let now = lateness(of: output())
 	let hz = Float(read(tap, kAudioTapPropertyFormat, global, format).mSampleRate)
 	queue.async { (late, rate) = (now, hz) }
 }
@@ -150,7 +183,7 @@ speakers.resume()
 // If macOS restarts its sound system, the tap is gone. TouchDesigner opens this app again when the sound stops.
 var restarted = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyServiceRestarted,
 	mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-check(AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &restarted, queue) { _, _ in exit(0) },
+check(AudioObjectAddPropertyListenerBlock(everything, &restarted, queue) { _, _ in exit(0) },
 	"watching for restarts")
 
 NSLog("Glome Listener: %.0f Hz, %d channels", format.mSampleRate, format.mChannelsPerFrame)

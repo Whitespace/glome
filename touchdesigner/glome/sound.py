@@ -4,6 +4,9 @@
     beat                        jumps to 1 on every beat, then falls back to 0
     beats                       counts the beats. Loops at 1024.
     spectrum                    loudness of 48 notes from low to high, 0 to 1. This one has 48 samples.
+    speakers                    loudness of each speaker, 0 to 1, in the first 12 of its 48 samples: left, right, center,
+                                subwoofer, left side, right side, left back, right back, and then overhead: left front,
+                                right front, left back, right back. Most music only has left and right.
 
 In a pattern, use them like this: op('../../sound/null_sound')['bass']
 
@@ -17,6 +20,7 @@ itself.
 import os
 import socket
 import subprocess
+from collections import deque
 from types import SimpleNamespace
 
 import numpy as np
@@ -31,6 +35,8 @@ SUDDEN = 6.0                     # dB: how much a beat lifts the low notes, at l
 SHORTEST = 0.22                  # seconds between two beats, at least
 
 REMEMBER = 5.0                   # seconds of sound to keep, so it can wait for slow speakers
+SPEAKERS = 12                    # at most
+SPEAKER_RANGE = 40.0             # dB from still to full for a speaker, compared with the loudest one
 OWN_DELAY = 0.07                 # seconds from hearing something to showing it on the dome
 MAC = 'mac'                      # the Source that is this Mac's own sound
 APP = os.path.join(os.path.dirname(project.folder), 'listener', 'Glome Listener.app')
@@ -54,8 +60,15 @@ class Listener:
 		self.before = None
 		self.rises = np.zeros(90)  # the last second and a half
 		self.since, self.beat, self.beats = 1.0, 0.0, 0
+		self.heard = 0             # samples so far
+		self.powers = deque()      # how loud each speaker was, and when: (heard, power of each)
+		self.speakers = np.zeros(SPEAKERS)
+		self.loudest = -200.0
 
 	def hear(self, samples, seconds, sensitivity, smoothness, quiet, delay=0.0):
+		"""Samples has a row for each speaker."""
+		self.hear_speakers(samples, seconds, smoothness, quiet, delay)
+		samples = samples.sum(0) / 2
 		self.recent = np.concatenate([self.recent[len(samples):], samples[-len(self.recent):]])
 		end = len(self.recent) - int(np.clip(delay, 0, REMEMBER) * self.rate)
 		power = np.abs(np.fft.rfft(self.recent[end - WINDOW:end] * self.shape) / (WINDOW / 4)) ** 2
@@ -75,6 +88,24 @@ class Listener:
 
 		self.find_beat(loud, seconds, quiet)
 
+	def hear_speakers(self, samples, seconds, smoothness, quiet, delay):
+		if samples.shape[1]:
+			self.heard += samples.shape[1]
+			power = np.zeros(SPEAKERS)
+			power[:len(samples)] = (samples[:SPEAKERS] ** 2).mean(1)
+			self.powers.append((self.heard, power))
+		# The newest one that is old enough. Forget the ones before it.
+		until = self.heard - delay * self.rate
+		while len(self.powers) > 1 and self.powers[1][0] <= until:
+			self.powers.popleft()
+		while self.powers and self.powers[0][0] < self.heard - (REMEMBER + 1) * self.rate:
+			self.powers.popleft()
+		power = self.powers[0][1] if self.powers and self.powers[0][0] <= until else np.zeros(SPEAKERS)
+		loud = 10 * np.log10(power + 1e-14)
+		self.loudest = max(self.loudest - FORGET * seconds, loud.max(), quiet)
+		now = np.clip(1 + (loud - self.loudest) / SPEAKER_RANGE, 0, 1)
+		self.speakers = np.maximum(now, self.speakers * np.exp(-seconds / max(smoothness, 1e-3)))
+
 	def find_beat(self, loud, seconds, quiet):
 		"""A beat is when the low notes get louder much more suddenly than they have been lately."""
 		low = np.maximum(loud[CENTERS < BASS], quiet)
@@ -92,8 +123,11 @@ class Listener:
 	def channels(self):
 		low, high = CENTERS < BASS, CENTERS > MIDS
 		s = self.spectrum
+		speakers = np.zeros(BANDS)
+		speakers[:SPEAKERS] = self.speakers
 		return {'level': s.mean(), 'bass': s[low].mean(), 'mids': s[~low & ~high].mean(), 'highs': s[high].mean(),
-			'beat': self.beat, 'beats': self.beats, 'spectrum': s}
+			'beat': self.beat, 'beats': self.beats, 'spectrum': s,
+			'speakers': speakers}
 
 
 class Mac:
@@ -117,7 +151,7 @@ class Mac:
 		if self.silence > 3:
 			self.silence = 0.0
 			subprocess.Popen(['open', '-g', APP])
-		parts = [np.zeros(0)]
+		parts = []
 		while True:
 			try:
 				message = np.frombuffer(self.connection.recv(65536), 'float32')
@@ -126,8 +160,11 @@ class Mac:
 			except ConnectionRefusedError:  # it isn't running yet
 				continue
 			self.rate, self.late, self.silence = float(message[0]), float(message[1]), 0.0
-			parts.append(message[2:])
-		return np.concatenate(parts)
+			if len(message) > 3:
+				parts.append(message[3:].reshape(-1, int(message[2])).T)
+		# Two kinds can only arrive together at the moment the speakers change. Keep the newer kind.
+		parts = [part for part in parts if len(part) == len(parts[-1])]
+		return np.concatenate(parts, 1) if parts else np.zeros((1, 0))
 
 
 def sources():
@@ -151,7 +188,9 @@ def onCook(scriptOp):
 	else:
 		mac = None
 		sound = scriptOp.inputs[0]
-		samples, rate = sound.numpyArray().mean(0), sound.rate
+		samples, rate = sound.numpyArray(), sound.rate
+		if len(samples) == 1:
+			samples = np.repeat(samples, 2, 0)
 		wait = 0.0
 	if listener is None or listener.rate != rate:
 		listener = Listener(rate)

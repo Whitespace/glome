@@ -112,13 +112,19 @@ Balloons are hot air balloons at night, seen from far off. They lift off along t
 
 Squiggle is a ring around the top of the dome that music pulls out of shape. Low notes push out the front and back, high notes the sides, and beats flash white. Size is how big the ring is when it's quiet, and Reach how far the loudest notes push it, both in degrees.
 
+Speakers shows how loud each channel of the music is, as a circle where that speaker would be: panel 10 is the front, panel 9 the left and panel 7 the right. The four overhead speakers of Dolby Atmos share panels 2 and 5, and the subwoofer is on panel 8. Most music only lights up left and right, on panels 3 and 4.
+
 ### Sound
 
 Patterns can react to whatever this Mac is playing, on any speakers. Run `mise run listener` once to build Glome Listener, the small app that lets TouchDesigner hear it. TouchDesigner starts it when a pattern needs it, macOS may ask for permission the first time, and it quits by itself. The sound never leaves this Mac and isn't saved. Source can also be a microphone, for music that doesn't come from this Mac, such as when Spotify plays straight to the speakers.
 
 AirPlay speakers play about two seconds late. The dome asks macOS how late the current speakers are and waits for them. If it's still a little off, Delay moves it: up to make the dome wait longer, down to make it earlier. Quiet is the loudness below which nothing moves.
 
-`/project1/sound` does the listening, in `sound.py`. It gives patterns `level`, `bass`, `mids`, `highs`, `beat`, `beats` and `spectrum`, all adjusted to how loud the music is. For example, `op('../../sound/null_sound')['bass']` in a pattern's uniform.
+Music's own AirPlay menu sends the sound straight to the speakers, where the dome can't hear it. Choose this Mac there, and the AirPlay speakers in Control Center instead.
+
+Dolby Atmos needs an output with more channels. Install [BlackHole 16ch](https://existential.audio/blackhole/), set it up as 7.1.4 speakers in Audio MIDI Setup, choose it as the Mac's output, and turn on Dolby Atmos in Music. Nothing can be heard while it's the output, and Music only sends left and right if any AirPlay speaker is also chosen.
+
+`/project1/sound` does the listening, in `sound.py`. It gives patterns `level`, `bass`, `mids`, `highs`, `beat`, `beats`, `spectrum` and `speakers`, all adjusted to how loud the music is. For example, `op('../../sound/null_sound')['bass']` in a pattern's uniform.
 
 ### Writing patterns
 
