@@ -1,0 +1,108 @@
+{
+  "aurora": {
+    "default": {
+      "Brightness": 0.301,
+      "Curtains": 0.15,
+      "Height": 0.55,
+      "Higha": 1.0,
+      "Highb": 1.0,
+      "Highg": 0.0,
+      "Highr": 0.5,
+      "Lowa": 1.0,
+      "Lowb": 0.2,
+      "Lowg": 1.0,
+      "Lowr": 0.0,
+      "Shimmer": 0.277,
+      "Speed": 1.54
+    }
+  },
+  "comet": {
+    "default": {
+      "Brightness": 0.32,
+      "Comets": 10,
+      "Speed": 43.0,
+      "Trail": 70.0,
+      "Width": 17.1
+    }
+  },
+  "creatures": {
+    "default": {
+      "Brightness": 0.25,
+      "Pace": 1.0,
+      "Scene": "All",
+      "Size": 1.0
+    }
+  },
+  "fireworks": {
+    "default": {
+      "Fireworks": 2,
+      "Size": 47.1,
+      "Sparkle": 0.5,
+      "Type": "shapes"
+    }
+  },
+  "hyperspace": {
+    "default": {
+      "Blur": 0.0,
+      "Density": 0.9,
+      "Shake": 1.0,
+      "Speed": 3.0,
+      "Stripes": 1.0
+    }
+  },
+  "murmuration": {
+    "default": {
+      "Birds": 581,
+      "Brightness": 0.25,
+      "Coloraa": 1.0,
+      "Colorab": 0.0,
+      "Colorag": 0.35,
+      "Colorar": 1.0,
+      "Colorba": 1.0,
+      "Colorbb": 1.0,
+      "Colorbg": 0.25,
+      "Colorbr": 0.0,
+      "Falcon": 0.31,
+      "Size": 0.86,
+      "Speed": 0.0,
+      "Together": 0.55
+    }
+  },
+  "sweep": {
+    "default": {
+      "Brightness": 0.32,
+      "Distance": "surface",
+      "Speed": 45.0,
+      "Width": 4.1
+    }
+  },
+  "thunderstorm": {
+    "default": {
+      "Bolts": 8.0,
+      "Clouds": 0.12,
+      "Forks": 5,
+      "Glows": 25.0,
+      "Lightning": 1.0,
+      "Speed": 0.0
+    }
+  },
+  "wormhole": {
+    "default": {
+      "Brightness": 0.3,
+      "Climb": -1.0,
+      "Colorab": 0.35,
+      "Colorag": 0.75,
+      "Colorar": 1.0,
+      "Colorbb": 1.0,
+      "Colorbg": 0.15,
+      "Colorbr": 0.0,
+      "Colorcb": 0.45,
+      "Colorcg": 0.0,
+      "Colorcr": 1.0,
+      "Drift": 0.0,
+      "Speed": -2.0,
+      "Tempo": 0.0,
+      "Width": 2.0
+    }
+  }
+}

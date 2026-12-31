@@ -86,6 +86,8 @@ The list is `broken` in `glome-config.json`. LEDs count from 1 along the panel's
 
 Open `touchdesigner/glome/glome.toe` and press F1 for the controls: choose a pattern, change its settings, and turn on "Send to dome". Esc goes back to the network.
 
+Preset holds named settings for the pattern that's playing. To make one, type a name and click "Save Preset"; to change one, pick it, move the sliders and save again. Picking a preset loads it, and "Load Preset" puts the sliders back to how it was saved. Every pattern has a `default`, which can be changed but not deleted. They are all in `touchdesigner/glome/presets.json`, which is written as soon as you click, without saving the project.
+
 To add a pattern, copy one of the components inside `/project1/patterns` and rename it; it appears in the Pattern menu under that name. The copy still uses the original's shader file, so duplicate that file in `patterns/` and point the File parameter of the copy's `glsl_..._pixel` at the duplicate before editing.
 
 The Wormhole pattern pours bands of color and shadow down from near the top of the dome at a tempo that climbs forever. It is a Risset rhythm, like the one in "Troy" from *The Odyssey*: two colors take turns, one band to a beat, and while the tempo doubles, one of them fades out. The beats that are left come at the tempo it all began with, and a third color fades into every other one of them, ready for the next doubling. It fools the eye best with many beats to a doubling: a high Tempo or a low Climb. The point they come from drifts around the top four panels in a level circle, slowly enough to follow while lying on the floor. Tempo, Climb (how quickly the tempo rises), Speed (how fast the bands fall), Width and Drift are logarithmic: each step up doubles them, and each step down halves them.
@@ -98,7 +100,7 @@ Thunderstorm is mostly shadow. Glows light up the clouds from the inside, and bo
 
 Murmuration is a flock of up to 2,048 birds. Each one stays out of its neighbours' way, flies the way they fly and stays near them, and all the shapes come out of that. An invisible falcon hunts them; Falcon sets how much it scares them, and Togetherness how tightly they flock. A bird's color is the direction it flies in, so a turn runs through the flock as a wave of color. Speed is logarithmic.
 
-The fireworks can open a wormhole that pulls the whole dome through hyperspace for 10 seconds, then puts the sky back as it was. Click "Open Wormhole" to launch one at any time. With Type on Mix, one also comes along by itself every three minutes; on Wormhole, they come one after another. The Wormhole sliders set how small the cells inside it are, how fast you fly, how close together the stripes are, how much motion blurs, and how hard it shakes. None of them are capped at what is supposed to be visible, so the fast end flashes hard.
+Hyperspace tears open a wormhole that pulls the whole dome through hyperspace for 10 seconds, over and over, each time from somewhere else. Click "Open Wormhole" to start a new trip right away. The sliders set how small the cells inside it are, how fast you fly, how close together the stripes are, how much motion blurs, and how hard it shakes. None of them are capped at what is supposed to be visible, so the fast end flashes hard.
 
 In a pattern, 1 is an LED at full power, which is very bright. Keep steady light around 0.2 to 0.4 and save the rest for moments that should stand out. "Maximum brightness" dims only the LEDs that go over it.
 
