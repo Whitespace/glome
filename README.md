@@ -116,7 +116,7 @@ Squiggle is a ring around the top of the dome that music pulls out of shape. Low
 
 Patterns can react to whatever this Mac is playing, on any speakers. Run `mise run listener` once to build Glome Listener, the small app that lets TouchDesigner hear it. TouchDesigner starts it when a pattern needs it, macOS may ask for permission the first time, and it quits by itself. The sound never leaves this Mac and isn't saved. Source can also be a microphone, for music that doesn't come from this Mac, such as when Spotify plays straight to the speakers.
 
-AirPlay speakers play about two seconds late. Delay makes the dome wait for them: set it to 0 for the Mac's own speakers. Quiet is the loudness below which nothing moves.
+AirPlay speakers play about two seconds late. The dome asks macOS how late the current speakers are and waits for them. If it's still a little off, Delay moves it: up to make the dome wait longer, down to make it earlier. Quiet is the loudness below which nothing moves.
 
 `/project1/sound` does the listening, in `sound.py`. It gives patterns `level`, `bass`, `mids`, `highs`, `beat`, `beats` and `spectrum`, all adjusted to how loud the music is. For example, `op('../../sound/null_sound')['bass']` in a pattern's uniform.
 

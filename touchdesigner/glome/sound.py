@@ -30,7 +30,8 @@ BASS, MIDS = 160.0, 2000.0       # Hz where bass and mids end
 SUDDEN = 6.0                     # dB: how much a beat lifts the low notes, at least
 SHORTEST = 0.22                  # seconds between two beats, at least
 
-REMEMBER = 5.0                   # seconds of sound to keep, so Delay can look back
+REMEMBER = 5.0                   # seconds of sound to keep, so it can wait for slow speakers
+OWN_DELAY = 0.07                 # seconds from hearing something to showing it on the dome
 MAC = 'mac'                      # the Source that is this Mac's own sound
 APP = os.path.join(os.path.dirname(project.folder), 'listener', 'Glome Listener.app')
 
@@ -104,6 +105,7 @@ class Mac:
 		self.connection.setblocking(False)
 		self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
 		self.rate = 48000.0
+		self.late = 0.0  # seconds from now until the speakers play this
 		self.hello, self.silence = 1.0, 2.0  # seconds since the last hello, and since any sound arrived
 
 	def read(self, seconds):
@@ -123,8 +125,8 @@ class Mac:
 				break
 			except ConnectionRefusedError:  # it isn't running yet
 				continue
-			self.rate, self.silence = float(message[0]), 0.0
-			parts.append(message[1:])
+			self.rate, self.late, self.silence = float(message[0]), float(message[1]), 0.0
+			parts.append(message[2:])
 		return np.concatenate(parts)
 
 
@@ -145,14 +147,16 @@ def onCook(scriptOp):
 	if settings.Source.eval() == MAC:
 		mac = mac or Mac()
 		samples, rate = mac.read(seconds), mac.rate
+		wait = max(mac.late - OWN_DELAY, 0)
 	else:
 		mac = None
 		sound = scriptOp.inputs[0]
 		samples, rate = sound.numpyArray().mean(0), sound.rate
+		wait = 0.0
 	if listener is None or listener.rate != rate:
 		listener = Listener(rate)
 	listener.hear(samples, seconds, settings.Sensitivity.eval(), settings.Smoothness.eval(), settings.Quiet.eval(),
-		settings.Delay.eval())
+		wait + settings.Delay.eval())
 
 	scriptOp.clear()
 	scriptOp.isTimeSlice = False

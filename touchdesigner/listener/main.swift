@@ -4,8 +4,8 @@
 // it. TouchDesigner doesn't, so this small app does it instead. It never changes, saves or plays any sound, and it can only
 // be reached from this Mac.
 //
-// TouchDesigner says hello to port 4681 once in a while and gets the sound back: the sample rate, then mono samples, all as
-// 32-bit floats. When the hellos stop, so does this app.
+// TouchDesigner says hello to port 4681 once in a while and gets the sound back: the sample rate, how many seconds late the
+// speakers play it, then mono samples, all as 32-bit floats. When the hellos stop, so does this app.
 
 import CoreAudio
 import Foundation
@@ -57,10 +57,38 @@ patience.schedule(deadline: .now() + 1, repeating: 1)
 patience.setEventHandler { if Date().timeIntervalSince(lastHello) > PATIENCE { exit(0) } }
 patience.resume()
 
-func send(_ samples: [Float], rate: Float) {
+// How late the speakers play. AirPlay speakers wait about two seconds so they can all play together. The user can change
+// speakers at any time, so keep asking.
+
+var rate: Float = 48000
+var late: Float = 0
+
+func read<Value: BitwiseCopyable>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope,
+	_ fallback: Value) -> Value {
+	var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+	var value = fallback
+	var size = UInt32(MemoryLayout<Value>.size)
+	return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr ? value : fallback
+}
+
+func lateness(of speakers: AudioObjectID) -> Float {
+	let output = kAudioObjectPropertyScopeOutput
+	var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: output,
+		mElement: kAudioObjectPropertyElementMain)
+	var size: UInt32 = 0
+	AudioObjectGetPropertyDataSize(speakers, &address, 0, nil, &size)
+	var streams = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+	AudioObjectGetPropertyData(speakers, &address, 0, nil, &size, &streams)
+	let samples = read(speakers, kAudioDevicePropertyLatency, output, UInt32(0))
+		+ read(speakers, kAudioDevicePropertySafetyOffset, output, UInt32(0))
+		+ (streams.map { read($0, kAudioStreamPropertyLatency, kAudioObjectPropertyScopeGlobal, UInt32(0)) }.max() ?? 0)
+	return Float(samples) / Float(max(read(speakers, kAudioDevicePropertyNominalSampleRate, output, 48000.0), 1))
+}
+
+func send(_ samples: [Float]) {
 	guard var to = listener else { return }
 	for start in stride(from: 0, to: samples.count, by: MOST) {
-		let message = [rate] + samples[start ..< min(start + MOST, samples.count)]
+		let message = [rate, late] + samples[start ..< min(start + MOST, samples.count)]
 		_ = message.withUnsafeBytes { bytes in
 			withUnsafePointer(to: &to) {
 				$0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
@@ -105,9 +133,20 @@ check(AudioDeviceCreateIOProcIDWithBlock(&reader, device, queue) { _, input, _, 
 	let mono = channels == 1 ? Array(all) : stride(from: 0, to: all.count - channels + 1, by: channels).map { start in
 		(0 ..< channels).reduce(Float(0)) { $0 + all[start + $1] } / Float(channels)
 	}
-	send(mono, rate: Float(format.mSampleRate))
+	send(mono)
 }, "reading the sound")
 check(AudioDeviceStart(device, reader), "starting")
+
+let speakers = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "speakers"))
+speakers.schedule(deadline: .now(), repeating: 0.5)
+speakers.setEventHandler {
+	let everything = AudioObjectID(kAudioObjectSystemObject), global = kAudioObjectPropertyScopeGlobal
+	let now = lateness(of: read(everything, kAudioHardwarePropertyDefaultOutputDevice, global, AudioObjectID(0)))
+	let hz = Float(read(tap, kAudioTapPropertyFormat, global, format).mSampleRate)
+	queue.async { (late, rate) = (now, hz) }
+}
+speakers.resume()
+
 NSLog("Glome Listener: %.0f Hz, %d channels", format.mSampleRate, format.mChannelsPerFrame)
 
 dispatchMain()
