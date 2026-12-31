@@ -1,8 +1,7 @@
 // Hot air balloons at night. They take off all around you, rise from behind the horizon and float up and away.
 //
 // They are solid shapes in a real sky with you in the middle, so one that takes off nearby is big, you see it from below
-// as it climbs, and it shrinks as it leaves. Distances are in balloons: the round part of one is 2 wide. Now and then
-// the burner fires, and that lights the whole balloon up from the inside.
+// as it climbs, and it shrinks as it leaves. Distances are in balloons: the round part of one is 2 wide.
 
 uniform float uLaunches; // counts up by 1 for every balloon. Loops at 1024.
 uniform float uEvery;    // seconds from one to the next
@@ -39,8 +38,8 @@ float envelope(vec3 p) {
 }
 
 float basket(vec3 p) {
-	vec3 q = abs(p - vec3(0.0, -1.95, 0.0)) - vec3(0.24, 0.2, 0.24);
-	return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - 0.04;
+	vec3 q = abs(p - vec3(0.0, -1.75, 0.0)) - vec3(0.07, 0.06, 0.07);
+	return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - 0.02;
 }
 
 // They take off below the middles of the six panels on the sides, so they come up inside a panel and not along a pipe.
@@ -103,14 +102,9 @@ void main() {
 			continue;
 		vec3 q = pose * (ray * at - middle);
 
-		// The burner roars for a couple of seconds at a time.
-		float beat = age / mix(5.0, 8.0, random(seed + 8u)) + random(seed + 9u), part = fract(beat);
-		float burn = smoothstep(0.0, 0.05, part) * smoothstep(0.42, 0.25, part);
-		burn *= 0.85 + 0.15 * sin(age * 31.0) * sin(age * 17.0);
-
 		vec3 paint;
 		if (basket(q) < envelope(q)) {
-			paint = vec3(0.55, 0.20, 0.03) * (0.7 + 0.8 * burn);
+			paint = vec3(0.7, 0.28, 0.05);
 		} else {
 			int pair = int((id + id / 6u) % 6u) * 2, style = int(random(seed + 4u) * 2.99);
 			float around = atan(q.z, q.x) / (2.0 * SPHERE_PI);
@@ -122,10 +116,6 @@ void main() {
 			else
 				other = fract(around * 2.0 + 0.4 * q.y) < 0.5;
 			paint = COLORS[pair + (other ? 1 : 0)];
-			// Brightest near the flame.
-			float low = smoothstep(1.0, -1.5, q.y);
-			paint *= 0.62 + burn * mix(0.7, 1.9, low);
-			paint = mix(paint, vec3(1.6, 1.0, 0.35), burn * smoothstep(-1.15, -1.45, q.y));
 		}
 		color = mix(color, paint, cover);
 	}

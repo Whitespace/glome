@@ -19,7 +19,7 @@
   "balloons": {
     "default": {
       "Balloons": 8.0,
-      "Brightness": 0.5,
+      "Brightness": 0.35,
       "Size": 1.25,
       "Speed": 0.0,
       "Wind": 1.0
