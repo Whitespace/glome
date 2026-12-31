@@ -140,6 +140,7 @@ class Mac:
 		self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
 		self.rate = 48000.0
 		self.late = 0.0  # seconds from now until the speakers play this
+		self.cable = False  # whether it comes out of the headphone jack, because the Mac plays to BlackHole
 		self.hello, self.silence = 1.0, 2.0  # seconds since the last hello, and since any sound arrived
 
 	def read(self, seconds):
@@ -161,6 +162,7 @@ class Mac:
 				continue
 			self.rate, self.late, self.silence = float(message[0]), float(message[1]), 0.0
 			if len(message) > 3:
+				self.cable = message[2] > 2
 				parts.append(message[3:].reshape(-1, int(message[2])).T)
 		# Two kinds can only arrive together at the moment the speakers change. Keep the newer kind.
 		parts = [part for part in parts if len(part) == len(parts[-1])]
@@ -184,7 +186,7 @@ def onCook(scriptOp):
 	if settings.Source.eval() == MAC:
 		mac = mac or Mac()
 		samples, rate = mac.read(seconds), mac.rate
-		wait = max(mac.late - OWN_DELAY, 0)
+		wait = max(mac.late + (settings.Linein.eval() if mac.cable else 0) - OWN_DELAY, 0)
 	else:
 		mac = None
 		sound = scriptOp.inputs[0]
