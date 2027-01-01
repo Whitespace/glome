@@ -134,6 +134,13 @@
       "Width": 10.0
     }
   },
+  "the_garden": {
+    "default": {
+      "Brightness": 0.35,
+      "Speed": 0.0,
+      "Width": 3.7
+    }
+  },
   "thunderstorm": {
     "default": {
       "Bolts": 8.0,

@@ -108,6 +108,8 @@ Cell is a zoom that never ends. It goes from living tissue into one cell, past i
 
 You Are Bugs is the message from *The Three-Body Problem*, one letter to a panel: YOU and ARE in front, then BUGS right across the top. Every other time it comes from the other side. "Say It" starts it right away. Speed is logarithmic.
 
+The Garden is what goes on under the ground, where no one else sees it. One seed wakes in the dark and sends out roots, more seeds wake around it, and where roots meet they start sending each other light. Then one plant falls ill, and all the others send it what they have until it recovers. In the end all the light gathers in that plant, which becomes the seed of the next garden. Each garden takes just under three minutes, and there are ten. "Start Over" goes to the start of the next one. Speed is logarithmic, and Root Width is in degrees.
+
 Balloons are hot air balloons at night, seen from far off. They lift off along the horizon, drift farther and farther away, and fade into the dark, and the top of the dome stays empty. Speed is logarithmic, and Wind carries them along the horizon.
 
 Squiggle is a ring around the top of the dome that music pulls out of shape. Low notes push out the front and back, high notes the sides, and beats flash white. Size is how big the ring is when it's quiet, and Reach how far the loudest notes push it, both in degrees.
