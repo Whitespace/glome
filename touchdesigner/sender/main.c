@@ -1,19 +1,14 @@
-// Sends TouchDesigner's colors to the PixLite, with smoother fades than 8 bits allow.
+// Sends TouchDesigner's colors to the PixLite. It sends more often than TouchDesigner draws, blending from each of its
+// frames to the next.
 //
-// An LED only takes whole numbers from 0 to 255, and 1 is already plainly visible. TouchDesigner sends 16-bit colors here.
-// This program shows the in-between ones by switching quickly between the two nearest whole numbers. It also sends more
-// often than TouchDesigner draws, blending from each of its frames to the next. Both ideas come from Fadecandy, by Micah
-// Elizabeth Scott.
-//
-// Fadecandy refreshed about 400 times a second. The Glome can't: a WS2801 at 1 MHz takes 24 microseconds per LED, so a panel
-// of 468 takes 11.7 ms, about 85 times a second. That is slow enough to see an LED blink if it is only lit once in a while.
-// So there are only as many steps between two whole numbers as fit in the slowest blink allowed, and neighbours take those
-// steps, and blink, at different moments.
+// It doesn't dither. Switching quickly between two whole numbers to show the ones in between, as Fadecandy does at 400
+// refreshes a second, flashes visibly on the Glome: a WS2801 at 1 MHz takes 24 microseconds per LED, so a panel of 468 takes
+// 11.7 ms, about 85 times a second.
 //
 // Everything arrives on port 4682, and only from this Mac:
 //   Art-Net     16-bit colors, high byte first, six universes for each PixLite output, then an ArtSync
-//   settings    text, once in a while: "address rate slowest", such as "192.168.133.7 80 20". The answer is how many frames
-//               were sent in the last second.
+//   settings    text, once in a while: "address rate", such as "192.168.133.7 80". The answer is how many frames were sent
+//               in the last second.
 //
 // TouchDesigner sends no colors while they stay the same, so the last ones stay on. When the settings stop, the dome fades to
 // black, and then this program quits.
@@ -56,7 +51,7 @@ static bool used[OUTPUTS];
 static bool unfinished;
 static double heard, arrived = -1e9, interval = 1.0 / 60, settled;
 static struct sockaddr_in pixlite;
-static double rate = 80, slowest = 20;
+static double rate = 80;
 static int sentLastSecond;
 
 static double now(void) {
@@ -112,14 +107,12 @@ static void *listen_(void *connection) {
 			receive(message, size, time);
 		} else {
 			char address[64];
-			double newRate, newSlowest;
+			double newRate;
 			struct in_addr parsed;
 			message[size] = 0;
-			if (sscanf((char *)message, "%63s %lf %lf", address, &newRate, &newSlowest) == 3 && inet_aton(address, &parsed)
-				&& newRate >= 1 && newSlowest > 0) {
+			if (sscanf((char *)message, "%63s %lf", address, &newRate) == 2 && inet_aton(address, &parsed) && newRate >= 1) {
 				pixlite.sin_addr = parsed;
 				rate = newRate;
-				slowest = newSlowest;
 				settled = time;
 				char answer[16];
 				int written = snprintf(answer, sizeof answer, "%d", sentLastSecond);
@@ -131,27 +124,17 @@ static void *listen_(void *connection) {
 	return NULL;
 }
 
-static float fraction(double x) {
-	return x - floor(x);
-}
-
-// Turns one LED's color into whole numbers. `parts` is how many steps there are between two of them, `owed` what each color
-// has built up toward its next whole number, and `offset` when this LED takes its steps, 0 to 1.
-static void dither(const float *color, int *owed, float offset, int parts, uint8_t *out) {
+// Turns one LED's color into whole numbers
+static void finish(const float *color, uint8_t *out) {
 	float strongest = fmaxf(color[0], fmaxf(color[1], color[2]));
-	int steps[3];
 	bool black = false;
 	for (int c = 0; c < 3; c++) {
-		steps[c] = color[c] * parts + offset;
+		out[c] = fminf(255, color[c] + 0.5f);
 		// Mixed colors fall apart when part of them is gone: warm white ends in red. Go to black first.
-		black |= steps[c] == 0 && color[c] > FAINT * strongest;
+		black |= out[c] == 0 && color[c] > FAINT * strongest;
 	}
-	for (int c = 0; c < 3; c++) {
-		int total = owed[c] % parts + (black ? 0 : steps[c]);
-		int whole = total / parts;
-		out[c] = whole > 255 ? 255 : whole;
-		owed[c] = total % parts;
-	}
+	if (black)
+		memset(out, 0, 3);
 }
 
 int main(void) {
@@ -167,17 +150,6 @@ int main(void) {
 	pthread_t listener;
 	pthread_create(&listener, NULL, listen_, &in);
 
-	// Spread evenly along the wire, so neighbours are far apart in both. Offsets stay clear of 0 and 1, or a rounding error in
-	// the blending would make a whole number blink.
-	static int owed[OUTPUTS][CHANNELS];
-	static float offsets[OUTPUTS][CHANNELS / 3];
-	static double phases[OUTPUTS][CHANNELS / 3];
-	for (int o = 0; o < OUTPUTS; o++)
-		for (int i = 0; i < CHANNELS / 3; i++) {
-			offsets[o][i] = 0.005 + 0.99 * fraction(0.5 + (o * CHANNELS + i) * 0.7548776662);
-			phases[o][i] = fraction(0.5 + (o * CHANNELS + i) * 0.5698402910);
-		}
-
 	mach_timebase_info_data_t clock;
 	mach_timebase_info(&clock);
 	uint64_t next = mach_absolute_time();
@@ -187,7 +159,7 @@ int main(void) {
 	thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&policy,
 		THREAD_TIME_CONSTRAINT_POLICY_COUNT);
 	double second = now();
-	int sent = 0, partsBefore = 0;
+	int sent = 0;
 	static uint8_t frame[OUTPUTS][CHANNELS];
 
 	while (true) {
@@ -197,12 +169,6 @@ int main(void) {
 			return 0;
 		if (unfinished && time - heard > QUIET)
 			finishFrame(time);
-		int parts = fmax(1, fmin(256, floor(rate / slowest + 1e-6)));
-		if (parts != partsBefore)
-			for (int o = 0; o < OUTPUTS; o++)
-				for (int c = 0; c < CHANNELS; c++)
-					owed[o][c] = phases[o][c / 3] * parts;
-		partsBefore = parts;
 
 		double silent = time - settled - STALL;
 		bool on = silent < FADE + 1 && pixlite.sin_addr.s_addr;
@@ -216,7 +182,7 @@ int main(void) {
 				float color[3];
 				for (int c = 0; c < 3; c++)
 					color[c] = (from[o][i + c] + (to[o][i + c] - from[o][i + c]) * done) * light;
-				dither(color, &owed[o][i], offsets[o][i / 3], parts, &frame[o][i]);
+				finish(color, &frame[o][i]);
 			}
 		struct sockaddr_in address = pixlite;
 		double wait = 1 / rate;

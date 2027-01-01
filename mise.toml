@@ -24,7 +24,7 @@ run = [
 ]
 
 [tasks.sender]
-description = "Build Glome Sender, which makes TouchDesigner's fades smooth on the dome"
+description = "Build Glome Sender, which sends TouchDesigner's colors to the dome"
 dir = "touchdesigner/sender"
 sources = ["main.c"]
 outputs = ["glome-sender"]

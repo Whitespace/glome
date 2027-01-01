@@ -1,4 +1,4 @@
-"""Execute DAT: runs Glome Sender while the dome is on, and tells it where the PixLite is and how to dither.
+"""Execute DAT: runs Glome Sender while the dome is on, and tells it where the PixLite is.
 
 Glome Sender is a small program in ../sender. It takes 16-bit colors from the DMX Out POP next to this and sends them to
 the PixLite. It quits by itself when this stops talking to it.
@@ -46,7 +46,7 @@ def onFrameStart(frame):
 			raise FileNotFoundError('Glome Sender is missing. Run "mise run sender" to build it.')
 		subprocess.Popen([PROGRAM])
 	host = op('script_leds_callbacks').module.host()
-	settings = f'{host} {glome.par.Refreshrate.eval()} {glome.par.Slowestblink.eval()}'
+	settings = f'{host} {glome.par.Refreshrate.eval()}'
 	try:
 		connection.sendto(settings.encode(), HERE)
 	except OSError:

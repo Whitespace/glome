@@ -50,14 +50,11 @@ Every bulb in view was matched to its number by blinking a code: 1,539 of them, 
 
 ![The same warm glow, without and with faint light cut to black](images/leds-edges.jpg)
 
-A soft edge in a mixed color falls apart as each channel rounds to 0 in turn. On the left, warm white goes yellow-green and then red. On the right, bulbs whose brightest channel is below 4 are off. The red specks around Creatures were the same thing. Glome Sender now prevents this, by the same rule but in finer steps.
+A soft edge in a mixed color falls apart as each channel rounds to 0 in turn. On the left, warm white goes yellow-green and then red. On the right, bulbs whose brightest channel is below 4 are off. The red specks around Creatures were the same thing. Glome Sender now prevents this, by the same rule.
 
-### Between the whole numbers
+### Dithering flashes
 
-Everything above was measured with whole numbers. Since then, Glome Sender shows values in between by switching quickly between two of them, called temporal dithering. **This has only been tested on a stand-in for the PixLite, not on the dome.** Still to find out there:
-
-- How often the PixLite really refreshes. On paper, 468 LEDs at 1 MHz allow about 85 times a second. If `Refresh rate` is higher than that, frames get lost and slow fades flicker.
-- Which `Slowest blink` looks best. At 80 refreshes and 20 blinks a second there are 4 steps from one whole number to the next, so a fade has 4 times as many. Lower gives more steps that blink more slowly. At 80, dithering is off.
+Glome Sender used to show values between two whole numbers by switching quickly between them, called temporal dithering. On the dome that flashes visibly at 80 refreshes a second, with up to 4 steps from one whole number to the next, so it's gone. On paper, 468 LEDs at 1 MHz allow only about 85 refreshes a second. Fadecandy does it at about 400.
 
 ## Color
 
