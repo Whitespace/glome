@@ -68,6 +68,14 @@
       "Size": 1.0
     }
   },
+  "duck": {
+    "default": {
+      "Brightness": 0.35,
+      "Roll": 30.0,
+      "Size": 123.0,
+      "Speed": 0.0
+    }
+  },
   "fireworks": {
     "default": {
       "Fireworks": 6,

@@ -110,6 +110,8 @@ You Are Bugs is the message from *The Three-Body Problem*, one letter to a panel
 
 The Garden is what goes on under the ground, where no one else sees it. One seed wakes in the dark and sends out roots, more seeds wake around it, and where roots meet they start sending each other light. Then one plant falls ill, and all the others send it what they have until it recovers. In the end all the light gathers in that plant, which becomes the seed of the next garden. Each garden takes just under three minutes, and there are ten. "Start Over" goes to the start of the next one. Speed is logarithmic, and Root Width is in degrees.
 
+Duck is a giant mallard drake, spinning overhead as if it stood on a turntable. The dome has no right way up, so the turntable slowly rolls around too, by Roll degrees for every spin; at 0 it stays put, with its feet to the back. Speed is logarithmic, and Size is the length of the duck in degrees.
+
 Balloons are hot air balloons at night, seen from far off. They lift off along the horizon, drift farther and farther away, and fade into the dark, and the top of the dome stays empty. Speed is logarithmic, and Wind carries them along the horizon.
 
 Squiggle is a ring around the top of the dome that music pulls out of shape. Low notes push out the front and back, high notes the sides, and beats flash white. Size is how big the ring is when it's quiet, and Reach how far the loudest notes push it, both in degrees.
